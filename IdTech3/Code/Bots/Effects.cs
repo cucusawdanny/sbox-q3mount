@@ -1,0 +1,101 @@
+namespace IdTech3;
+
+/// <summary>Removes its object after a while, playing its pictures on the way.</summary>
+[Title( "idTech3 Effect" ), Category( "idTech3" ), Icon( "flare" )]
+public sealed class Q3Effect : Component
+{
+	public float Life { get; set; } = 0.5f;
+	public Sprite[] Frames { get; set; }
+
+	TimeSince _age;
+
+	protected override void OnStart() => _age = 0;
+
+	protected override void OnUpdate()
+	{
+		if ( Frames is { Length: > 0 } && GetComponent<SpriteRenderer>() is { } sprite )
+			sprite.Sprite = Frames[Math.Min( Frames.Length - 1, (int)(_age / Life * Frames.Length) )];
+		if ( _age >= Life ) GameObject.Destroy();
+	}
+}
+
+/// <summary>Beams, flashes and explosions, using the game's own pictures.</summary>
+public static class Effects
+{
+	static readonly Dictionary<string, Texture> Pictures = new();
+
+	/// <summary>A game picture as a texture, made once. The mounted .vtex loads too late for a short effect.</summary>
+	static Texture Picture( GameData data, string name )
+	{
+		if ( data.FindImage( name ) is not { } path ) return null;
+		var key = $"{data.Dir}/{path}";
+		if ( !Pictures.TryGetValue( key, out var texture ) || !texture.IsValid() )
+		{
+			// decoded up front: a streamed texture arrives after a short effect is over
+			var image = data.LoadImage( path )?.ToRgba();
+			if ( image is null ) return null;
+			Pictures[key] = texture = Texture.Create( image.Width, image.Height ).WithData( image.Pixels ).WithMips().Finish();
+		}
+		return texture;
+	}
+
+	static GameObject Make( string name, Vector3 at, float life )
+	{
+		var go = new GameObject( true, name ) { WorldPosition = at, Flags = GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked };
+		go.Tags.Add( "missile" );
+		go.AddComponent<Q3Effect>().Life = life;
+		return go;
+	}
+
+	public static void Light( Vector3 at, Color colour, float radius, float life )
+	{
+		var light = Make( "flash", at, life ).AddComponent<PointLight>();
+		light.LightColor = colour;
+		light.Radius = radius;
+		light.Shadows = false;
+	}
+
+	public static void Beam( Vector3 from, Vector3 to, Color colour, float width, float life )
+	{
+		var line = Make( "beam", from, life ).AddComponent<LineRenderer>();
+		line.UseVectorPoints = true;
+		line.VectorPoints = [from, to];
+		line.Color = colour;
+		line.Width = width;
+		line.Additive = true;
+		line.Lighting = false;
+		line.CastShadows = false;
+	}
+
+	/// <summary>The animation of a missile going off.</summary>
+	public static void Explosion( string game, Q3Weapon weapon, Vector3 at )
+	{
+		var (pattern, size, colour) = weapon.Class switch
+		{
+			"weapon_rocketlauncher" => ("models/weaphits/rlboom/rlboom_", 96f, new Color( 1, 0.7f, 0.2f )),
+			"weapon_grenadelauncher" => ("models/weaphits/glboom/glboom_", 96f, new Color( 1, 0.7f, 0.2f )),
+			"weapon_bfg" => ("models/weaphits/bfgboom/bfgboom_", 128f, new Color( 0.3f, 1, 0.3f )),
+			_ => (null, 24f, new Color( 0.3f, 0.3f, 1 ))
+		};
+		Light( at, colour * 3, size * 2.5f, 0.3f );
+
+		if ( GameData.Find( game ) is not { } data ) return;
+		var frames = new List<Texture>();
+		if ( pattern is null ) frames.Add( Picture( data, "models/weaphits/plasmaboom" ) );
+		else
+		{
+			for ( int i = 1; i <= 8 && data.FindImage( pattern + i ) is not null; i++ )
+				frames.Add( Picture( data, pattern + i ) );
+		}
+		frames.RemoveAll( f => f is null );
+		if ( frames.Count == 0 ) return;
+
+		var go = Make( "explosion", at, pattern is null ? 0.2f : 0.5f );
+		var sprite = go.AddComponent<SpriteRenderer>();
+		sprite.Sprite = Sandbox.Sprite.FromTexture( frames[0] );
+		sprite.Size = size;
+		sprite.Additive = true;
+		sprite.Lighting = false;
+		go.GetComponent<Q3Effect>().Frames = frames.Select( f => Sandbox.Sprite.FromTexture( f ) ).ToArray();
+	}
+}

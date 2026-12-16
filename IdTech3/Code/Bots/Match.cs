@@ -86,6 +86,8 @@ public sealed class Q3Match : Component
 		else
 		{
 			killer.Score++;
+			killer.Fragged();
+			if ( weapon == Arsenal.Gauntlet.Name ) killer.Reward( "humiliation" );
 			if ( Mode == Q3Mode.TeamDeathmatch ) Point( killer.Team, 1 );
 			Say( $"{killer.DisplayName} fragged {victim.DisplayName}" + (weapon is null ? "" : $" ({weapon})") );
 			killer.Chat( "kill_insult", victim.DisplayName );

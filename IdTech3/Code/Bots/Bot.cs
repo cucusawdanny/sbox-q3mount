@@ -83,6 +83,37 @@ public sealed class Bot : Component, Component.IDamageable
 	[Property] public int Score { get; set; }
 
 	BotPlanner _planner;
+	TimeSince _lastFrag = 100;
+	int _rails;
+
+	/// <summary>Rewards called out so far.</summary>
+	public int Excellent { get; private set; }
+	public int Impressive { get; private set; }
+
+	/// <summary>Two rail hits in a row are impressive.</summary>
+	public void RailHit()
+	{
+		if ( ++_rails % 2 != 0 ) return;
+		Impressive++;
+		Reward( "impressive" );
+	}
+
+	/// <summary>Two frags within three seconds are excellent.</summary>
+	public void Fragged()
+	{
+		if ( _lastFrag < 3 )
+		{
+			Excellent++;
+			Reward( "excellent" );
+		}
+		_lastFrag = 0;
+	}
+
+	public void Reward( string name )
+	{
+		Match.Say( $"{DisplayName}: {char.ToUpper( name[0] )}{name[1..]}!" );
+		Play( $"sound/feedback/{name}.wav", Origin );
+	}
 	IBotRouter _router;
 	Component _enemy;
 	TimeUntil _nextShot, _nextLook, _respawn, _reacted, _decay;
@@ -424,6 +455,8 @@ public sealed class Bot : Component, Component.IDamageable
 	void Fire( Vector3 eye, Vector3 aim )
 	{
 		GetComponent<BotAnimator>()?.Attack();
+		// a rail shot that misses breaks the run; a hit counts it again
+		if ( _weapon.Class != "weapon_railgun" ) _rails = 0;
 		Arsenal.Fire( Scene, _weapon, GameObject, eye, aim, Powered( "item_quad" ) ? 3 : 1, Game );
 	}
 

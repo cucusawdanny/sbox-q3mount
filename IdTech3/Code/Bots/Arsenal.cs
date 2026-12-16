@@ -66,10 +66,22 @@ public static class Arsenal
 		if ( sound is not null ) Sandbox.Sound.Play( sound, at );
 	}
 
+	/// <summary>Damage shoves: five units a second for each point, as in the game.</summary>
+	public static void Knock( GameObject victim, Vector3 direction, float damage )
+	{
+		if ( victim?.Components.GetInAncestorsOrSelf<PlayerController>() is { IsProxy: false } player && player.Body.IsValid() )
+		{
+			player.PreventGrounding( 0.1f );
+			player.Body.Velocity += direction * MathF.Min( damage, 200 ) * 5;
+		}
+	}
+
 	/// <summary>One shot of a weapon: bots and players fire through here.</summary>
 	public static void Fire( Scene scene, Q3Weapon weapon, GameObject owner, Vector3 eye, Vector3 aim, float scale, string game )
 	{
 		Play( game, weapon.FireSound, eye );
+		var muzzle = eye + aim * 24 + Vector3.Down * 6;
+		if ( weapon.Range != Gauntlet.Range ) Effects.Light( muzzle, new Color( 1, 0.75f, 0.4f ) * 2, 140, 0.06f );
 
 		if ( weapon.Speed > 0 )
 		{
@@ -90,8 +102,25 @@ public static class Arsenal
 		{
 			var direction = (aim + Vector3.Random * weapon.Spread).Normal;
 			var hit = scene.Trace.Ray( eye, eye + direction * weapon.Range ).IgnoreGameObjectHierarchy( owner ).WithoutTags( "trigger", "missile" ).Run();
+			var end = hit.Hit ? hit.HitPosition : eye + direction * weapon.Range;
+			switch ( weapon.Class )
+			{
+				case "weapon_railgun":
+					Effects.Beam( muzzle, end, new Color( 0.3f, 1, 0.4f ), 4, 0.6f );
+					break;
+				case "weapon_lightning":
+					Effects.Beam( muzzle, end, new Color( 0.5f, 0.6f, 1 ), 3, 0.06f );
+					break;
+				case "weapon_machinegun" or "weapon_shotgun":
+					Effects.Beam( muzzle, end, new Color( 1, 0.8f, 0.4f ) * 0.5f, 0.6f, 0.05f );
+					break;
+			}
+
 			var victim = hit.GameObject?.Components.GetInAncestorsOrSelf<Component.IDamageable>();
-			victim?.OnDamage( new DamageInfo( weapon.Damage * scale, owner, owner ) );
+			if ( victim is null ) continue;
+			Knock( hit.GameObject, direction, weapon.Damage * scale );
+			victim.OnDamage( new DamageInfo( weapon.Damage * scale, owner, owner ) );
+			if ( weapon.Class == "weapon_railgun" ) owner.GetComponent<Bot>()?.RailHit();
 		}
 	}
 }

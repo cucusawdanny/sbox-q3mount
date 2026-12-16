@@ -52,6 +52,7 @@ public sealed class Missile : Component
 	{
 		var attacker = Owner.IsValid() ? Owner : GameObject;
 		direct?.OnDamage( new DamageInfo( Weapon.Damage * Scale, attacker, GameObject ) );
+		Effects.Explosion( Game, Weapon, at );
 
 		if ( Weapon.SplashRadius > 0 )
 		{
@@ -67,6 +68,21 @@ public sealed class Missile : Component
 				// your own splash hurts half as much
 				if ( bot.GameObject == attacker ) points *= 0.5f;
 				((IDamageable)bot).OnDamage( new DamageInfo( points, attacker, GameObject ) );
+			}
+		}
+
+		// players are thrown by blasts too, their own included (rocket jumping)
+		if ( Weapon.SplashRadius > 0 )
+		{
+			foreach ( var player in Scene.GetAllComponents<PlayerController>().ToArray() )
+			{
+				var centre = player.WorldPosition + Vector3.Up * 36;
+				float distance = (centre - at).Length;
+				if ( distance >= Weapon.SplashRadius ) continue;
+				float points = Weapon.SplashDamage * Scale * (1 - distance / Weapon.SplashRadius);
+				Arsenal.Knock( player.GameObject, (centre - at).Normal, points );
+				if ( player.GameObject == attacker ) points *= 0.5f;
+				player.GameObject.Components.GetInAncestorsOrSelf<IDamageable>()?.OnDamage( new DamageInfo( points, attacker, GameObject ) );
 			}
 		}
 
