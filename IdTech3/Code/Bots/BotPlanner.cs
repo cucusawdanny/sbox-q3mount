@@ -20,26 +20,29 @@ public sealed class BotPlanner
 	readonly IBotRouter _router;
 	readonly IReadOnlyList<BotGoal> _goals;
 	readonly BotScript _weights;
-	readonly Dictionary<string, BotInfo> _items = new( StringComparer.OrdinalIgnoreCase );
-	readonly Dictionary<int, int> _inventory = new();
-	readonly Dictionary<int, float> _readyAt = new();
+	readonly Dictionary<int, string> _slots = new();
+	readonly Func<string, int> _have;
+	readonly Func<int, bool> _available;
+	readonly Dictionary<int, float> _skipUntil = new();
 
 	/// <param name="weights">The bot's item weight script (NAME_i.c).</param>
-	/// <param name="items">botfiles/items.c.</param>
-	public BotPlanner( IBotRouter router, IReadOnlyList<BotGoal> goals, BotScript weights, BotScript items )
+	/// <param name="have">How much of an INVENTORY_ entry the bot holds.</param>
+	/// <param name="available">Whether the goal's item is there to be taken.</param>
+	public BotPlanner( IBotRouter router, IReadOnlyList<BotGoal> goals, BotScript weights, Func<string, int> have, Func<int, bool> available )
 	{
 		_router = router;
 		_goals = goals;
 		_weights = weights;
-		foreach ( var info in items.Infos )
+		_have = have;
+		_available = available;
+		foreach ( var (name, value) in weights.Constants )
 		{
-			if ( info.Kind == "iteminfo" && info.Name is not null ) _items[info.Name] = info;
+			if ( name.StartsWith( "INVENTORY_" ) && float.TryParse( value.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var slot ) )
+				_slots[(int)slot] = name;
 		}
-
-		if ( weights.Constants.TryGetValue( "INVENTORY_HEALTH", out var health ) ) _inventory[(int)health] = 100;
 	}
 
-	int Have( int slot ) => _inventory.GetValueOrDefault( slot );
+	int Have( int slot ) => _slots.TryGetValue( slot, out var name ) ? _have( name ) : 0;
 
 	public float Appeal( string className ) =>
 		_weights.Weights.TryGetValue( className, out var w ) ? w.Evaluate( Have ) : 0;
@@ -49,7 +52,7 @@ public sealed class BotPlanner
 	{
 		// rank by straight-line distance first, then route only to the best few
 		var ranked = Enumerable.Range( 0, _goals.Count )
-			.Where( i => _readyAt.GetValueOrDefault( i ) <= now && (_goals[i].Position - origin).Length > 48 )
+			.Where( i => _skipUntil.GetValueOrDefault( i ) <= now && _available( i ) && (_goals[i].Position - origin).Length > 48 )
 			.Select( i => (Index: i, Appeal: Appeal( _goals[i].ClassName )) )
 			.Where( c => c.Appeal > 0 )
 			.OrderByDescending( c => c.Appeal / (1 + (_goals[c.Index].Position - origin).Length / (320 * HalfAppeal)) )
@@ -71,33 +74,5 @@ public sealed class BotPlanner
 	}
 
 	/// <summary>Leave a spot alone for a while, e.g. one the bot failed to reach.</summary>
-	public void Skip( int goal, float until ) => _readyAt[goal] = until;
-
-	/// <summary>The bot reached a spot: note what it got and when the item returns.</summary>
-	public void Take( int goal, float now )
-	{
-		var className = _goals[goal].ClassName;
-		float respawn = 30;
-		if ( _items.TryGetValue( className, out var info ) )
-		{
-			if ( Number( info, "respawntime" ) is > 0 and var seconds ) respawn = seconds;
-			int slot = (int)Number( info, "index" );
-			if ( slot > 0 )
-			{
-				_inventory[slot] = Math.Min( 200, className switch
-				{
-					_ when className.StartsWith( "weapon_" ) => 1,
-					"item_health_small" or "item_armor_shard" => Have( slot ) + 5,
-					_ when className.StartsWith( "ammo_" ) => Have( slot ) + 20,
-					"item_health" => Have( slot ) + 25,
-					_ when className.StartsWith( "item_health" ) || className.StartsWith( "item_armor" ) => Have( slot ) + 50,
-					_ => 1
-				} );
-			}
-		}
-		_readyAt[goal] = now + respawn;
-	}
-
-	static float Number( BotInfo info, string key ) =>
-		info.Fields.TryGetValue( key, out var text ) && float.TryParse( text, System.Globalization.CultureInfo.InvariantCulture, out var v ) ? v : 0;
+	public void Skip( int goal, float until ) => _skipUntil[goal] = until;
 }

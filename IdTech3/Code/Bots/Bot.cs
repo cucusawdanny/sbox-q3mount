@@ -2,13 +2,6 @@ using IdTech3.Formats;
 
 namespace IdTech3;
 
-/// <summary>Marks where an item sits on the map.</summary>
-[Title( "idTech3 Item Spot" ), Category( "idTech3" ), Icon( "inventory_2" )]
-public sealed class ItemSpot : Component
-{
-	[Property] public string ClassName { get; set; }
-}
-
 /// <summary>Added to maps that ship a navigation file, so bots can find it.</summary>
 [Title( "idTech3 Bot Map" ), Category( "idTech3" ), Icon( "map" )]
 public sealed class BotMap : Component
@@ -69,12 +62,350 @@ public sealed class Bot : Component, Component.IDamageable
 	[Property] public string Script { get; set; }
 	[Property] public float Health { get; set; } = 125;
 
-	// Quake 3 machinegun: 7 damage, ten shots a second, spread 200 over a range of 8192
-	const float ShotDamage = 7, ShotInterval = 0.1f, ShotSpread = 200f / 8192f, SightRange = 1500;
-	const float RespawnDelay = 3;
+	const float SightRange = 2000, RespawnDelay = 3;
+
+	/// <summary>Difficulty, 1 to 5.</summary>
+	[Property, Range( 1, 5 )] public int Skill { get; set; } = 3;
+
+	[Property] public float Armor { get; set; }
 
 	/// <summary>Frags this bot has scored.</summary>
 	[Property] public int Score { get; set; }
+
+	BotPlanner _planner;
+	IBotRouter _router;
+	Component _enemy;
+	TimeUntil _nextShot, _nextLook, _respawn, _reacted, _decay;
+	bool _dead;
+	Q3Weapon _weapon = Arsenal.Machinegun;
+	readonly HashSet<Q3Weapon> _weapons = [Arsenal.Gauntlet, Arsenal.Machinegun];
+	readonly Dictionary<string, int> _ammo = new() { ["INVENTORY_BULLETS"] = 100 };
+	readonly Dictionary<string, TimeUntil> _powerups = new();
+	readonly Dictionary<string, SoundEvent> _sounds = new();
+	ItemSpot[] _spots;
+	BotScript _character, _weaponWeights;
+	List<BotStep> _steps;
+	int _step, _goal;
+	Vector3 _from;
+	float _progress;
+	TimeUntil _think;
+
+	/// <summary>The weapon in hand.</summary>
+	public string WeaponName => _weapon.Name;
+
+	/// <summary>Hand it a weapon and keep it in hand (for tests and game modes).</summary>
+	public void Arm( string className )
+	{
+		if ( Arsenal.All.FirstOrDefault( w => w.Class == className ) is not { } weapon ) return;
+		if ( weapon != Arsenal.Gauntlet ) Pickup( className );
+		_weapons.Clear();
+		_weapons.Add( weapon );
+		_weapon = weapon;
+	}
+
+	/// <summary>True if it has picked up this weapon.</summary>
+	public bool Has( string className ) => _weapons.Any( w => w.Class == className );
+
+	public bool Powered( string powerup ) => _powerups.TryGetValue( powerup, out var left ) && !left;
+
+	/// <summary>How much of an INVENTORY_ entry of the bot files it holds.</summary>
+	int Holding( string inventory )
+	{
+		switch ( inventory )
+		{
+			case "INVENTORY_HEALTH": return (int)Health;
+			case "INVENTORY_ARMOR": return (int)Armor;
+			case "INVENTORY_QUAD": return Powered( "item_quad" ) ? 1 : 0;
+			case "INVENTORY_HASTE": return Powered( "item_haste" ) ? 1 : 0;
+			case "INVENTORY_REGEN": return Powered( "item_regen" ) ? 1 : 0;
+			case "INVENTORY_INVISIBILITY": return Powered( "item_invis" ) ? 1 : 0;
+			case "INVENTORY_ENVIRONMENTSUIT": return Powered( "item_enviro" ) ? 1 : 0;
+			case "INVENTORY_FLIGHT": return Powered( "item_flight" ) ? 1 : 0;
+		}
+		if ( _ammo.TryGetValue( inventory, out var count ) ) return count;
+		return _weapons.Any( w => w.Inventory == inventory ) ? 1 : 0;
+	}
+
+	void Give( Q3Weapon weapon, int amount )
+	{
+		if ( weapon.AmmoInventory is { } slot ) _ammo[slot] = Math.Min( 200, _ammo.GetValueOrDefault( slot ) + amount );
+	}
+
+	/// <summary>Take an item if it is any use now.</summary>
+	public bool Pickup( string item )
+	{
+		if ( Arsenal.All.FirstOrDefault( w => w.Class == item ) is { } weapon )
+		{
+			_weapons.Add( weapon );
+			Give( weapon, weapon.Loaded );
+			return true;
+		}
+		if ( Arsenal.All.FirstOrDefault( w => w.AmmoClass == item ) is { } boxed )
+		{
+			if ( _ammo.GetValueOrDefault( boxed.AmmoInventory ) >= 200 ) return false;
+			Give( boxed, boxed.Box );
+			return true;
+		}
+
+		switch ( item )
+		{
+			case "item_health_small": return Heal( 5, 200 );
+			case "item_health": return Heal( 25, 100 );
+			case "item_health_large": return Heal( 50, 100 );
+			case "item_health_mega": return Heal( 100, 200 );
+			case "item_armor_shard": return Plate( 5 );
+			case "item_armor_combat": return Plate( 50 );
+			case "item_armor_body": return Plate( 100 );
+			case "item_quad" or "item_haste" or "item_regen" or "item_invis" or "item_enviro" or "item_flight":
+				_powerups[item] = item == "item_flight" ? 60 : 30;
+				return true;
+			default: return false;
+		}
+	}
+
+	bool Heal( float amount, float limit )
+	{
+		if ( Health >= limit ) return false;
+		Health = MathF.Min( limit, Health + amount );
+		return true;
+	}
+
+	bool Plate( float amount )
+	{
+		if ( Armor >= 200 ) return false;
+		Armor = MathF.Min( 200, Armor + amount );
+		return true;
+	}
+
+	/// <summary>Once a second: regeneration, and health and armor over 100 drain away.</summary>
+	void Decay()
+	{
+		if ( !_decay ) return;
+		_decay = 1;
+		if ( Powered( "item_regen" ) ) Health = MathF.Min( 200, Health + (Health < 100 ? 15 : 5) );
+		else if ( Health > 100 ) Health -= 1;
+		if ( Armor > 100 ) Armor -= 1;
+	}
+
+	/// <summary>Pick up whatever it is standing on.</summary>
+	void Collect()
+	{
+		_spots ??= Scene.GetAllComponents<ItemSpot>().ToArray();
+		foreach ( var spot in _spots )
+		{
+			if ( !spot.IsValid() || !spot.Available ) continue;
+			var offset = spot.WorldPosition - Origin;
+			if ( offset.WithZ( 0 ).LengthSquared > 36 * 36 || MathF.Abs( offset.z ) > 56 ) continue;
+			if ( !Pickup( spot.ClassName ) ) continue;
+			spot.Take();
+			Play( spot.ClassName.StartsWith( "weapon_" ) ? "sound/misc/w_pkup.wav" : "sound/misc/am_pkup.wav", Origin );
+		}
+	}
+
+	void Play( string path, Vector3 at )
+	{
+		if ( path is null ) return;
+		if ( !_sounds.TryGetValue( path, out var sound ) ) _sounds[path] = sound = GameData.Find( Game )?.PositionalSound( path );
+		if ( sound is not null ) Sandbox.Sound.Play( sound, at );
+	}
+
+	Vector3 Origin
+	{
+		get => WorldPosition + Vector3.Up * OriginHeight;
+		set => WorldPosition = value - Vector3.Up * OriginHeight;
+	}
+
+	void IDamageable.OnDamage( in DamageInfo damage )
+	{
+		if ( IsProxy || _dead ) return;
+
+		float amount = damage.Damage;
+		if ( Powered( "item_enviro" ) ) amount *= 0.5f;
+		// armor takes two thirds
+		float saved = MathF.Min( Armor, amount * 0.66f );
+		Armor -= saved;
+		Health -= amount - saved;
+		if ( Health > 0 ) return;
+
+		if ( damage.Attacker?.GetComponent<Bot>() is { } killer )
+		{
+			if ( killer == this ) Score--;
+			else killer.Score++;
+		}
+		_dead = true;
+		_respawn = RespawnDelay;
+		_enemy = null;
+		_steps = null;
+		SetShown( false );
+	}
+
+	void SetShown( bool shown )
+	{
+		foreach ( var child in GameObject.Children )
+			child.Enabled = shown;
+	}
+
+	void Respawn()
+	{
+		var spawns = Scene.GetAllComponents<SpawnPoint>().ToArray();
+		if ( spawns.Length > 0 ) WorldPosition = Sandbox.Game.Random.FromArray( spawns ).WorldPosition;
+		Transform.ClearInterpolation();
+		Health = 125;
+		Armor = 0;
+		_weapons.Clear();
+		_weapons.Add( Arsenal.Gauntlet );
+		_weapons.Add( Arsenal.Machinegun );
+		_weapon = Arsenal.Machinegun;
+		_ammo.Clear();
+		_ammo["INVENTORY_BULLETS"] = 100;
+		_powerups.Clear();
+		_dead = false;
+		_planner = null;
+		SetShown( true );
+	}
+
+	/// <summary>A characteristic from the bot's character file at the nearest skill level it defines.</summary>
+	float Trait( string name, float fallback )
+	{
+		if ( Text( name ) is { } text && float.TryParse( text, System.Globalization.CultureInfo.InvariantCulture, out var v ) ) return v;
+		return fallback;
+	}
+
+	string Text( string name )
+	{
+		if ( _character is null )
+		{
+			if ( GameData.Find( Game ) is not { } game ) return null;
+			_character = BotFileReader.Load( game.Fs.ReadText, Script );
+		}
+		if ( _character is null || !_character.Constants.TryGetValue( name, out var key ) ) return null;
+		if ( !int.TryParse( key.ToString(), out var index ) ) return null;
+		foreach ( var skill in _character.Skills.OrderBy( s => Math.Abs( Convert.ToSingle( s.Key ) - Skill ) ) )
+		{
+			if ( skill.Value.GetValueOrDefault( index ) is { } value ) return value;
+		}
+		return null;
+	}
+
+	/// <summary>The weapon the bot's weapon weights like best for this distance.</summary>
+	void ChooseWeapon( float distance )
+	{
+		if ( _weaponWeights is null && Text( "CHARACTERISTIC_WEAPONWEIGHTS" ) is { } file && GameData.Find( Game ) is { } game )
+			_weaponWeights = BotFileReader.Load( game.Fs.ReadText, $"botfiles/{file}" );
+		if ( _weaponWeights is null ) return;
+
+		var slots = new Dictionary<int, string>();
+		foreach ( var (name, value) in _weaponWeights.Constants )
+		{
+			if ( (name.StartsWith( "INVENTORY_" ) || name.StartsWith( "ENEMY_" )) && int.TryParse( value.ToString(), out var slot ) )
+				slots[slot] = name;
+		}
+		int Have( int slot ) => !slots.TryGetValue( slot, out var name ) ? 0
+			: name == "ENEMY_HORIZONTAL_DIST" ? (int)distance : Holding( name );
+
+		float best = 0;
+		foreach ( var weapon in _weapons )
+		{
+			if ( weapon.AmmoInventory is { } ammo && _ammo.GetValueOrDefault( ammo ) <= 0 ) continue;
+			if ( weapon.Speed == 0 && distance > weapon.Range ) continue;
+			if ( !_weaponWeights.Weights.TryGetValue( weapon.Name, out var weight ) ) continue;
+			float value = weight.Evaluate( Have );
+			if ( value <= best ) continue;
+			best = value;
+			_weapon = weapon;
+		}
+	}
+
+	/// <summary>The closest living bot or player in plain view.</summary>
+	Component FindEnemy()
+	{
+		var eye = Origin + Vector3.Up * 26;
+		return Scene.GetAllComponents<Bot>().Where( b => b != this && !b._dead && !b.Powered( "item_invis" ) ).Cast<Component>()
+			.Concat( Scene.GetAllComponents<PlayerController>() )
+			.Where( c => (c.WorldPosition - WorldPosition).Length < SightRange )
+			.OrderBy( c => (c.WorldPosition - WorldPosition).LengthSquared )
+			.FirstOrDefault( c =>
+			{
+				var tr = Scene.Trace.Ray( eye, c.WorldPosition + Vector3.Up * 40 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile" ).Run();
+				return !tr.Hit || (tr.GameObject.IsValid() && tr.GameObject.Root == c.GameObject.Root);
+			} );
+	}
+
+	void Fight()
+	{
+		if ( _nextLook )
+		{
+			_nextLook = 0.3f;
+			var seen = FindEnemy();
+			if ( seen != _enemy && seen is not null ) _reacted = Trait( "CHARACTERISTIC_REACTIONTIME", 1 ) * 0.4f;
+			_enemy = seen;
+			if ( _enemy.IsValid() ) ChooseWeapon( (_enemy.WorldPosition - WorldPosition).Length );
+		}
+		if ( !_enemy.IsValid() || _enemy is Bot { _dead: true } ) return;
+
+		var eye = Origin + Vector3.Up * 26;
+		var target = _enemy.WorldPosition + Vector3.Up * 36;
+		// skilled bots lead their missiles
+		if ( _weapon.Speed > 0 && _enemy is Bot other && Trait( "CHARACTERISTIC_AIM_SKILL", 0.5f ) > 0.4f )
+			target += other.Velocity * ((target - eye).Length / _weapon.Speed);
+		if ( _weapon.Lobbed )
+		{
+			float time = (target - eye).Length / _weapon.Speed;
+			target += Vector3.Up * (400 * time * time);
+		}
+
+		var aim = (target - eye).Normal;
+		WorldRotation = Rotation.LookAt( aim.WithZ( 0 ).Normal );
+		if ( !_reacted || !_nextShot ) return;
+		if ( _weapon.Speed == 0 && (target - eye).Length > _weapon.Range + 16 ) return;
+		if ( _weapon.AmmoInventory is { } slot )
+		{
+			if ( _ammo.GetValueOrDefault( slot ) <= 0 )
+			{
+				ChooseWeapon( (target - eye).Length );
+				return;
+			}
+			_ammo[slot]--;
+		}
+		_nextShot = _weapon.Interval / (Powered( "item_haste" ) ? 1.3f : 1);
+
+		float error = (1 - Math.Clamp( Trait( "CHARACTERISTIC_AIM_ACCURACY", 0.5f ), 0, 1 )) * 0.08f;
+		aim = (aim + Vector3.Random * error).Normal;
+		Fire( eye, aim );
+	}
+
+	void Fire( Vector3 eye, Vector3 aim )
+	{
+		float scale = Powered( "item_quad" ) ? 3 : 1;
+		GetComponent<BotAnimator>()?.Attack();
+		Play( _weapon.FireSound, eye );
+
+		if ( _weapon.Speed > 0 )
+		{
+			var go = new GameObject( true, "missile" ) { WorldPosition = eye, WorldRotation = Rotation.LookAt( aim ) };
+			go.Tags.Add( "missile" );
+			var missile = go.AddComponent<Missile>();
+			missile.Weapon = _weapon;
+			missile.Owner = GameObject;
+			missile.Velocity = aim * _weapon.Speed;
+			missile.Scale = scale;
+			missile.Game = Game;
+			if ( _weapon.Missile is { } path && GameData.Find( Game ) is { } game && game.Fs.Exists( path ) )
+				go.AddComponent<ModelRenderer>().Model = Model.Load( game.FileResourcePath( path, ".vmdl" ) );
+			return;
+		}
+
+		for ( int i = 0; i < _weapon.Pellets; i++ )
+		{
+			var direction = (aim + Vector3.Random * _weapon.Spread).Normal;
+			var hit = Scene.Trace.Ray( eye, eye + direction * _weapon.Range ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile" ).Run();
+			var victim = hit.GameObject?.Components.GetInAncestorsOrSelf<IDamageable>();
+			victim?.OnDamage( new DamageInfo( _weapon.Damage * scale, GameObject, GameObject ) );
+		}
+	}
+
+	/// <summary>How it moved over the last tick.</summary>
+	public Vector3 Velocity { get; private set; }
 
 	/// <summary>Pick items to walk to when it has nothing else to do.</summary>
 	[Property] public bool Roam { get; set; } = true;
@@ -101,95 +432,6 @@ public sealed class Bot : Component, Component.IDamageable
 		return path.Seconds;
 	}
 
-	BotPlanner _planner;
-	IBotRouter _router;
-	Component _enemy;
-	TimeUntil _nextShot, _nextLook, _respawn;
-	bool _dead;
-	SoundEvent _shot;
-	List<BotStep> _steps;
-	int _step, _goal;
-	Vector3 _from;
-	float _progress;
-	TimeUntil _think;
-
-	Vector3 Origin
-	{
-		get => WorldPosition + Vector3.Up * OriginHeight;
-		set => WorldPosition = value - Vector3.Up * OriginHeight;
-	}
-
-	void IDamageable.OnDamage( in DamageInfo damage )
-	{
-		if ( IsProxy || _dead ) return;
-		Health -= damage.Damage;
-		if ( Health > 0 ) return;
-
-		if ( damage.Attacker?.GetComponent<Bot>() is { } killer && killer != this ) killer.Score++;
-		_dead = true;
-		_respawn = RespawnDelay;
-		_enemy = null;
-		_steps = null;
-		SetShown( false );
-	}
-
-	void SetShown( bool shown )
-	{
-		foreach ( var child in GameObject.Children )
-			child.Enabled = shown;
-	}
-
-	void Respawn()
-	{
-		var spawns = Scene.GetAllComponents<SpawnPoint>().ToArray();
-		if ( spawns.Length > 0 ) WorldPosition = Sandbox.Game.Random.FromArray( spawns ).WorldPosition;
-		Transform.ClearInterpolation();
-		Health = 125;
-		_dead = false;
-		_planner = null;
-		SetShown( true );
-	}
-
-	/// <summary>The closest living bot or player in plain view.</summary>
-	Component FindEnemy()
-	{
-		var eye = Origin + Vector3.Up * 26;
-		return Scene.GetAllComponents<Bot>().Where( b => b != this && !b._dead ).Cast<Component>()
-			.Concat( Scene.GetAllComponents<PlayerController>() )
-			.Where( c => (c.WorldPosition - WorldPosition).Length < SightRange )
-			.OrderBy( c => (c.WorldPosition - WorldPosition).LengthSquared )
-			.FirstOrDefault( c =>
-			{
-				var tr = Scene.Trace.Ray( eye, c.WorldPosition + Vector3.Up * 40 ).IgnoreGameObjectHierarchy( GameObject ).Run();
-				return !tr.Hit || (tr.GameObject.IsValid() && tr.GameObject.Root == c.GameObject.Root);
-			} );
-	}
-
-	void Fight()
-	{
-		if ( _nextLook )
-		{
-			_nextLook = 0.3f;
-			_enemy = FindEnemy();
-		}
-		if ( !_enemy.IsValid() || _enemy is Bot { _dead: true } ) return;
-
-		var eye = Origin + Vector3.Up * 26;
-		var aim = (_enemy.WorldPosition + Vector3.Up * 36 - eye).Normal;
-		WorldRotation = Rotation.LookAt( aim.WithZ( 0 ).Normal );
-		if ( !_nextShot ) return;
-		_nextShot = ShotInterval;
-
-		var direction = (aim + Vector3.Random * ShotSpread * 3).Normal;
-		var hit = Scene.Trace.Ray( eye, eye + direction * 8192 ).IgnoreGameObjectHierarchy( GameObject ).Run();
-		GetComponent<BotAnimator>()?.Attack();
-		_shot ??= GameData.Find( Game )?.PositionalSound( "sound/weapons/machinegun/machgf1b.wav" );
-		if ( _shot is not null ) Sandbox.Sound.Play( _shot, eye );
-
-		var victim = hit.GameObject?.Components.GetInAncestorsOrSelf<IDamageable>();
-		victim?.OnDamage( new DamageInfo( ShotDamage, GameObject, GameObject ) );
-	}
-
 	protected override void OnFixedUpdate()
 	{
 		if ( IsProxy ) return;
@@ -200,8 +442,12 @@ public sealed class Bot : Component, Component.IDamageable
 			return;
 		}
 
+		Decay();
+
 		if ( _steps is null )
 		{
+			Velocity = Vector3.Zero;
+			Collect();
 			if ( Aggressive ) Fight();
 			if ( !Roam || !_think ) return;
 			_think = 1;
@@ -209,7 +455,10 @@ public sealed class Bot : Component, Component.IDamageable
 			return;
 		}
 
-		Move( Time.Delta );
+		var before = WorldPosition;
+		Move( Time.Delta * (Powered( "item_haste" ) ? 1.3f : 1) );
+		Velocity = (WorldPosition - before) / Time.Delta;
+		Collect();
 		if ( Aggressive ) Fight();
 	}
 
@@ -242,11 +491,11 @@ public sealed class Bot : Component, Component.IDamageable
 		if ( character is null || !character.Constants.TryGetValue( "CHARACTERISTIC_ITEMWEIGHTS", out var key ) ) return null;
 		var file = character.Skills.Values.Select( s => s.GetValueOrDefault( (int)key ) ).FirstOrDefault( v => v is not null );
 		var weights = file is null ? null : BotFileReader.Load( game.Fs.ReadText, $"botfiles/{file}" );
-		var items = BotFileReader.Load( game.Fs.ReadText, "botfiles/items.c" );
-		if ( weights is null || items is null ) return null;
+		if ( weights is null ) return null;
 
-		var goals = Scene.GetAllComponents<ItemSpot>().Select( s => new BotGoal( s.ClassName, s.WorldPosition ) ).ToList();
-		return new BotPlanner( _router, goals, weights, items );
+		var spots = Scene.GetAllComponents<ItemSpot>().ToArray();
+		var goals = spots.Select( s => new BotGoal( s.ClassName, s.WorldPosition ) ).ToList();
+		return new BotPlanner( _router, goals, weights, Holding, i => spots[i].Available );
 	}
 
 	TimeSince _blocked;
@@ -323,7 +572,8 @@ public sealed class Bot : Component, Component.IDamageable
 			_progress = 0;
 			if ( ++_step < _steps.Count ) continue;
 
-			if ( _goal >= 0 ) _planner.Take( _goal, Time.Now );
+			// whether or not it got anything, it has seen this spot for now
+			if ( _goal >= 0 ) _planner.Skip( _goal, Time.Now + 5 );
 			_steps = null;
 			_think = 0;
 		}
