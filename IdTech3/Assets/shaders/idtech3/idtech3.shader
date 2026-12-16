@@ -518,6 +518,8 @@ float4 Id3EvalStage( Texture2D tex, float4 blend, float4 gen, float4 rgbWave, fl
 	else if ( ag > 2.5 && ag < 3.5 ) alpha = 1 - ctx.vertexColor.a;
 	else if ( ag > 3.5 && ag < 4.5 ) alpha = saturate( Id3Wave( alphaWave, freq.y, ctx.time ) );
 	else if ( ag > 4.5 && ag < 5.5 ) alpha = constant.a;
+	// alphaGen portal: clear up close, closing in with distance
+	else if ( ag > 5.5 && ag < 6.5 ) alpha = saturate( distance( ctx.positionWs, g_vCameraPositionWs.xyz ) / max( constant.a, 1 ) );
 	else if ( ag > 6.5 && ag < 7.5 ) alpha = ctx.specular;
 	else if ( ag > 7.5 && ag < 8.5 ) alpha = ctx.entityColor.a;
 	else if ( ag > 8.5 && ag < 9.5 ) alpha = 1 - ctx.entityColor.a;
