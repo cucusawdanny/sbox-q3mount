@@ -69,6 +69,16 @@ public sealed class Bot : Component, Component.IDamageable
 
 	[Property] public float Armor { get; set; }
 
+	/// <summary>0 for none, <see cref="Q3Match.Red"/> or <see cref="Q3Match.Blue"/>.</summary>
+	[Property] public int Team { get; set; }
+
+	public string DisplayName => Text( "CHARACTERISTIC_NAME" ) ?? GameObject.Name;
+
+	Q3Match _match;
+	Q3Match Match => _match.IsValid() ? _match : _match = Q3Match.For( Scene );
+	TimeSince _spoke;
+	TimeUntil _objective;
+
 	/// <summary>Frags this bot has scored.</summary>
 	[Property] public int Score { get; set; }
 
@@ -83,7 +93,7 @@ public sealed class Bot : Component, Component.IDamageable
 	readonly Dictionary<string, TimeUntil> _powerups = new();
 	readonly Dictionary<string, SoundEvent> _sounds = new();
 	ItemSpot[] _spots;
-	BotScript _character, _weaponWeights;
+	BotScript _character, _weaponWeights, _chat;
 	List<BotStep> _steps;
 	int _step, _goal;
 	Vector3 _from;
@@ -219,6 +229,9 @@ public sealed class Bot : Component, Component.IDamageable
 	{
 		if ( IsProxy || _dead ) return;
 
+		// team mates cannot hurt each other
+		if ( Match.Teams && damage.Attacker?.GetComponent<Bot>() is { } friend && friend != this && friend.Team == Team ) return;
+
 		float amount = damage.Damage;
 		if ( Powered( "item_enviro" ) ) amount *= 0.5f;
 		// armor takes two thirds
@@ -227,11 +240,7 @@ public sealed class Bot : Component, Component.IDamageable
 		Health -= amount - saved;
 		if ( Health > 0 ) return;
 
-		if ( damage.Attacker?.GetComponent<Bot>() is { } killer )
-		{
-			if ( killer == this ) Score--;
-			else killer.Score++;
-		}
+		Match.Killed( this, damage.Attacker, damage.Attacker?.GetComponent<Bot>()?.WeaponName );
 		_dead = true;
 		_respawn = RespawnDelay;
 		_enemy = null;
@@ -320,7 +329,7 @@ public sealed class Bot : Component, Component.IDamageable
 	Component FindEnemy()
 	{
 		var eye = Origin + Vector3.Up * 26;
-		return Scene.GetAllComponents<Bot>().Where( b => b != this && !b._dead && !b.Powered( "item_invis" ) ).Cast<Component>()
+		return Scene.GetAllComponents<Bot>().Where( b => b != this && !b._dead && !b.Powered( "item_invis" ) && !(Match.Teams && b.Team == Team) ).Cast<Component>()
 			.Concat( Scene.GetAllComponents<PlayerController>() )
 			.Where( c => (c.WorldPosition - WorldPosition).Length < SightRange )
 			.OrderBy( c => (c.WorldPosition - WorldPosition).LengthSquared )
@@ -444,6 +453,9 @@ public sealed class Bot : Component, Component.IDamageable
 
 		Decay();
 
+		if ( Match.Teams && Team == 0 ) Team = Match.Balance();
+		if ( Roam ) Objective();
+
 		if ( _steps is null )
 		{
 			Velocity = Vector3.Zero;
@@ -472,6 +484,43 @@ public sealed class Bot : Component, Component.IDamageable
 		_step = 0;
 		_progress = 0;
 		_from = Origin;
+	}
+
+	/// <summary>Capture the flag: what matters more than the next item.</summary>
+	void Objective()
+	{
+		if ( Match.Mode != Q3Mode.CaptureTheFlag || !_objective ) return;
+		_objective = 2;
+
+		var enemy = Match.FlagOf( Team == Q3Match.Red ? Q3Match.Blue : Q3Match.Red );
+		var own = Match.FlagOf( Team );
+		if ( enemy is null || own is null ) return;
+
+		// every third team mate stays to guard unless there is a flag to chase
+		var mates = Scene.GetAllComponents<Bot>().Where( b => b.Team == Team ).OrderBy( b => b.GameObject.Id ).ToList();
+		bool guard = mates.IndexOf( this ) % 3 == 2;
+
+		Vector3? to = enemy.Carrier == this ? own.Home.WorldPosition
+			: !own.AtHome ? own.Position
+			: guard ? null
+			: enemy.Carrier.IsValid() ? enemy.Carrier.WorldPosition
+			: enemy.Position;
+		if ( to is { } target && (target - Origin).Length > 40 ) GoTo( target );
+	}
+
+	/// <summary>Say a line of this kind from the bot's chat file.</summary>
+	public void Chat( string type, string about )
+	{
+		if ( _spoke < 8 || Sandbox.Game.Random.Float() > Trait( "CHARACTERISTIC_CHAT_" + (type.StartsWith( "kill" ) ? "KILL" : "DEATH"), 0.3f ) * 0.5f ) return;
+		if ( Text( "CHARACTERISTIC_CHAT_FILE" ) is not { } file || GameData.Find( Game ) is not { } game ) return;
+
+		_chat ??= BotFileReader.Load( game.Fs.ReadText, $"botfiles/{file}" );
+		var name = Text( "CHARACTERISTIC_CHAT_NAME" );
+		if ( _chat is null || name is null || !_chat.Chats.TryGetValue( name, out var types ) || !types.TryGetValue( type, out var lines ) || lines.Count == 0 ) return;
+
+		_spoke = 0;
+		var line = System.Text.RegularExpressions.Regex.Replace( Sandbox.Game.Random.FromList( lines ), "\\{[^}]*\\}", about );
+		Match.Say( $"{DisplayName}: {line}" );
 	}
 
 	/// <summary>Spawned in the air: stand on whatever is below first.</summary>

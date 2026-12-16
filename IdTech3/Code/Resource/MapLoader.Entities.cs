@@ -115,7 +115,7 @@ sealed partial class MapLoader
 		}
 
 		var item = cls.ToLowerInvariant();
-		if ( item.StartsWith( "item_" ) || item.StartsWith( "weapon_" ) || item.StartsWith( "ammo_" ) )
+		if ( item.StartsWith( "item_" ) || item.StartsWith( "weapon_" ) || item.StartsWith( "ammo_" ) || item is "team_ctf_redflag" or "team_ctf_blueflag" )
 		{
 			var spot = NewEntityObject( e );
 			spot.WorldPosition = Pos( e );

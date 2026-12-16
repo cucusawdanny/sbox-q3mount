@@ -28,7 +28,7 @@ public sealed class ItemSpot : Component
 		Show( false );
 	}
 
-	void Show( bool shown )
+	public void Show( bool shown )
 	{
 		foreach ( var child in GameObject.Children )
 			child.Enabled = shown;
