@@ -152,6 +152,7 @@ public abstract partial class IdTech3Mount : BaseGameMount
 			var key = (dir.Contains( '/' ) ? dir[(dir.LastIndexOf( '/' ) + 1)..] : dir).ToLowerInvariant();
 			var game = new GameData( this, key, new LayeredFileSystem( key, all ), Profile, own );
 			_games[key] = game;
+			game.Publish();
 			RegisterAll( context, game, own );
 		}
 

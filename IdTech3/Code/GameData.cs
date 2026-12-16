@@ -34,6 +34,15 @@ public sealed class GameData
 
 	public string Ident => Mount.Ident;
 
+	/// <summary>"ident/dir", which components store to find their game data again.</summary>
+	public string Key => $"{Ident}/{Dir}";
+
+	static readonly Dictionary<string, GameData> Loaded = new( StringComparer.OrdinalIgnoreCase );
+
+	public static GameData Find( string key ) => key is not null && Loaded.TryGetValue( key, out var game ) ? game : null;
+
+	internal void Publish() => Loaded[Key] = this;
+
 	/// <summary>mount:// path of a resource registered for this game directory.</summary>
 	public string ResourcePath( string relative, string extension ) => ResourcePath( Dir, relative, extension );
 

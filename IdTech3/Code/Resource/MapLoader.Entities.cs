@@ -114,6 +114,15 @@ sealed partial class MapLoader
 				return;
 		}
 
+		var item = cls.ToLowerInvariant();
+		if ( item.StartsWith( "item_" ) || item.StartsWith( "weapon_" ) || item.StartsWith( "ammo_" ) )
+		{
+			var spot = NewEntityObject( e );
+			spot.WorldPosition = Pos( e );
+			spot.AddComponent<ItemSpot>().ClassName = item;
+			// keep going: games whose items have their own model still draw it below
+		}
+
 		int brushModel = e.BrushModel;
 		if ( brushModel > 0 )
 		{

@@ -1,0 +1,71 @@
+using IdTech3.Formats;
+
+namespace IdTech3;
+
+/// <summary>A spawnable bot for one entry of scripts/bots.txt.</summary>
+sealed class BotPrefab( GameData game, string name, string model, string script ) : ResourceLoader<IdTech3Mount>
+{
+	PrefabFile _prefab;
+
+	/// <summary>Register every bot of the game's roster that has a player model.</summary>
+	public static void Register( MountContext context, GameData game, IReadOnlyList<string> files )
+	{
+		if ( !files.Contains( "scripts/bots.txt" ) ) return;
+
+		var tokens = new Tokenizer( game.Fs.ReadText( "scripts/bots.txt" ) );
+		var seen = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+		while ( !tokens.AtEnd )
+		{
+			if ( tokens.Next() != "{" ) continue;
+			var fields = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
+			for ( var key = tokens.Next(); key != "}" && key.Length > 0; key = tokens.Next() )
+				fields[key] = tokens.Next( false );
+
+			if ( !fields.TryGetValue( "name", out var name ) || !fields.TryGetValue( "model", out var model ) || !fields.TryGetValue( "aifile", out var ai ) )
+				continue;
+			if ( !seen.Add( name ) || !game.Fs.Exists( $"models/players/{model.Split( '/' )[0].ToLowerInvariant()}/lower.md3" ) )
+				continue;
+
+			var prefab = new BotPrefab( game, name, model.ToLowerInvariant(), PathUtil.Normalize( $"botfiles/{ai}" ) );
+			prefab.Tags.Add( "npc" );
+			context.Add( ResourceType.PrefabFile, $"entities/npcs/{game.Dir}_{name.ToLowerInvariant()}.prefab", prefab );
+		}
+	}
+
+	protected override object Load()
+	{
+		var parts = model.Split( '/' );
+		var folder = $"models/players/{parts[0]}";
+		var path = game.ResourcePath( $"{folder}/player", ".vmdl" );
+		if ( game.OwnerDir( $"{folder}/lower.md3" ) is var owner && owner != game.Dir )
+			path = $"mount://{game.Ident}/{owner}/{folder}/player.vmdl";
+
+		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", name )
+			.WithMetadata( "Group", Host.Title ).WithMetadata( "PreviewModel", path );
+		using ( builder.Scope() )
+		{
+			Game.ActiveScene.Enabled = false;
+			var go = new GameObject( true, name ) { NetworkMode = NetworkMode.Object };
+			go.Tags.Add( "npc" );
+
+			// the model's origin is the player origin, above the feet
+			var visual = new GameObject( go, true, "Model" ) { LocalPosition = Vector3.Up * Bot.OriginHeight };
+			var renderer = visual.AddComponent<SkinnedModelRenderer>();
+			renderer.Model = Model.Load( path );
+			if ( parts.Length > 1 && parts[1] != "default" ) renderer.MaterialGroup = parts[1];
+
+			var hull = new GameObject( go, true, "Collider" );
+			var capsule = hull.AddComponent<CapsuleCollider>();
+			capsule.Radius = 15;
+			capsule.Start = Vector3.Up * 15;
+			capsule.End = Vector3.Up * 41;
+
+			var bot = go.AddComponent<Bot>();
+			bot.Game = game.Key;
+			bot.Script = script;
+		}
+		return _prefab = builder.Create();
+	}
+
+	protected override void Shutdown() => PrefabBuilder.Destroy( _prefab );
+}

@@ -75,6 +75,14 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 		if ( portal is not null ) BuildSkyPortal( world, portal );
 		SpawnEntities();
 
+		var navigation = $"maps/{MapName}.aas";
+		if ( _game.Fs.Exists( navigation ) )
+		{
+			var bots = world.AddComponent<BotMap>();
+			bots.Game = _game.Key;
+			bots.NavigationFile = navigation;
+		}
+
 		var message = worldspawn.Get( "message" );
 		if ( !string.IsNullOrWhiteSpace( message ) )
 			world.Name = $"worldspawn ({message.Replace( "\\n", " " ).Trim()})";
