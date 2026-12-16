@@ -105,6 +105,10 @@ sealed partial class MapLoader
 				SpawnSpeaker( e );
 				return;
 
+			case "misc_portal_surface":
+				SpawnPortalView( e );
+				return;
+
 			case "misc_model":
 			case "misc_gamemodel":
 			case "script_model":
@@ -166,6 +170,51 @@ sealed partial class MapLoader
 		var renderer = go.AddComponent<ModelRenderer>();
 		renderer.Model = m;
 		return go;
+	}
+
+	/// <summary>A portal with a camera target shows what the camera sees.</summary>
+	void SpawnPortalView( Entity e )
+	{
+		if ( FindTargetEntity( e.Target ) is not { } camera ) return;
+
+		// the portal-shader surface closest to the entity
+		var at = Pos( e );
+		var best = 128f;
+		BBox opening = default;
+		Vector3 facing = default;
+		foreach ( var surface in _bsp.Surfaces )
+		{
+			if ( surface.Shader < 0 || surface.Shader >= _bsp.Shaders.Length || surface.NumVerts < 3 ) continue;
+			if ( surface.FirstVert < 0 || surface.FirstVert + surface.NumVerts > _bsp.Vertices.Length ) continue;
+			if ( _game.Shaders.Find( _bsp.Shaders[surface.Shader].Name )?.IsPortal != true ) continue;
+
+			var verts = new ArraySegment<BspVertex>( _bsp.Vertices, surface.FirstVert, surface.NumVerts );
+			var bounds = BBox.FromPositionAndSize( verts[0].Position, 0 );
+			var normal = Vector3.Zero;
+			foreach ( var v in verts )
+			{
+				bounds = bounds.AddPoint( v.Position );
+				normal += v.Normal;
+			}
+			var distance = (bounds.Center - at).Length;
+			if ( distance >= best ) continue;
+			best = distance;
+			opening = bounds;
+			facing = normal.WithZ( 0 ).Normal;
+		}
+		if ( facing.LengthSquared < 0.5f ) return;
+
+		var go = NewEntityObject( e );
+		// in front of the surface, past the ripple its deform gives it
+		go.WorldPosition = opening.Center + facing * 4;
+		go.WorldRotation = Rotation.LookAt( facing );
+		var view = go.AddComponent<PortalView>();
+		view.CameraPosition = Pos( camera );
+		view.CameraAngles = FindTargetEntity( camera.Target ) is { } aim
+			? Rotation.LookAt( (Pos( aim ) - Pos( camera )).Normal ).Angles()
+			: Convert3.Angles( camera.Angles ).Angles();
+		var across = MathF.Max( opening.Size.x, opening.Size.y );
+		view.HalfSize = new Vector2( across * 0.5f, opening.Size.z * 0.5f );
 	}
 
 	// ------------------------------------------------------------------ sounds
