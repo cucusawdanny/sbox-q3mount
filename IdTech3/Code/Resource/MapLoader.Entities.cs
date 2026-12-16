@@ -426,7 +426,7 @@ sealed partial class MapLoader
 			var builder = Model.Builder.WithName( $"{WorldModelName}*{modelIndex}_trigger" );
 			foreach ( var h in hulls ) builder.AddCollisionHull( h );
 			var collider = go.AddComponent<ModelCollider>();
-			collider.Model = builder.Create();
+			collider.Model = Keep( builder.Create() );
 			collider.IsTrigger = true;
 		}
 		else
