@@ -10,18 +10,21 @@ public interface IBotRouter
 	/// The steps between two player origins (or item positions) and the seconds they take.
 	/// Null when there is no way.
 	/// </summary>
-	(List<BotStep> Steps, float Seconds)? Route( Vector3 from, Vector3 to );
+	/// <param name="tricks">The bot can rocket jump.</param>
+	(List<BotStep> Steps, float Seconds)? Route( Vector3 from, Vector3 to, bool tricks = false );
 }
 
 /// <summary>Routes over the area links of the map's .aas file.</summary>
 public sealed class AasRouter( AasFile aas ) : IBotRouter
 {
-	public (List<BotStep> Steps, float Seconds)? Route( Vector3 from, Vector3 to )
+	public (List<BotStep> Steps, float Seconds)? Route( Vector3 from, Vector3 to, bool tricks = false )
 	{
 		from = StandingPoint( from );
 		if ( Entry( from ) is not { } start ) return null;
 		to = StandingPoint( to );
-		if ( AasRoute.Find( aas, start, to ) is not { } route ) return null;
+		var route = AasRoute.Find( aas, start, to );
+		if ( route is null && tricks ) route = AasRoute.Find( aas, start, to, t => t == AasTravel.RocketJump || AasRoute.Basic( t ) );
+		if ( route is null ) return null;
 
 		var steps = new List<BotStep>();
 		if ( start != from ) steps.Add( new BotStep( AasTravel.Walk, start, 0 ) );
@@ -54,6 +57,16 @@ public sealed class AasRouter( AasFile aas ) : IBotRouter
 			if ( area == 0 ) continue;
 			if ( aas.Areas[area].ReachCount > 0 ) return point;
 			any ??= point;
+		}
+		// over a dead spot: look to the sides for an area that leads somewhere
+		foreach ( var reach in new[] { 24f, 48f } )
+		{
+			for ( int i = 0; i < 8; i++ )
+			{
+				var point = item + Rotation.FromYaw( i * 45 ).Forward * reach + Vector3.Up * 24;
+				int area = aas.AreaAt( point );
+				if ( area != 0 && aas.Areas[area].ReachCount > 0 ) return point;
+			}
 		}
 		return any ?? item;
 	}
@@ -145,7 +158,7 @@ public sealed class NavMeshRouter : IBotRouter
 		return length / 320;
 	}
 
-	public (List<BotStep> Steps, float Seconds)? Route( Vector3 from, Vector3 to )
+	public (List<BotStep> Steps, float Seconds)? Route( Vector3 from, Vector3 to, bool tricks = false )
 	{
 		var up = Vector3.Up * Bot.OriginHeight;
 		var start = from - up;

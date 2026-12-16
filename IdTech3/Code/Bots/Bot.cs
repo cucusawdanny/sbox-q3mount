@@ -486,7 +486,7 @@ public sealed class Bot : Component, Component.IDamageable
 	{
 		_planner ??= CreatePlanner();
 		Settle();
-		if ( _router?.Route( Origin, target ) is not { } path ) return null;
+		if ( _router?.Route( Origin, target, CanRocketJump ) is not { } path ) return null;
 		_steps = path.Steps;
 		_goal = -1;
 		_step = 0;
@@ -543,6 +543,9 @@ public sealed class Bot : Component, Component.IDamageable
 	}
 
 	TimeSince _lost;
+
+	/// <summary>Carrying a rocket launcher with the health to spend on a jump.</summary>
+	public bool CanRocketJump => Has( "weapon_rocketlauncher" ) && Health > 60;
 
 	void Plan()
 	{
@@ -614,7 +617,7 @@ public sealed class Bot : Component, Component.IDamageable
 
 		var spots = Scene.GetAllComponents<ItemSpot>().ToArray();
 		var goals = spots.Select( s => new BotGoal( s.ClassName, s.WorldPosition ) ).ToList();
-		return new BotPlanner( _router, goals, weights, Holding, i => spots[i].Available );
+		return new BotPlanner( _router, goals, weights, Holding, i => spots[i].Available ) { Tricks = () => CanRocketJump };
 	}
 
 	TimeSince _blocked;
@@ -651,7 +654,14 @@ public sealed class Bot : Component, Component.IDamageable
 			var step = _steps[_step];
 			var span = step.To - _from;
 			bool airborne = step.Travel is AasTravel.Jump or AasTravel.JumpPad or AasTravel.WalkOffLedge
-				or AasTravel.BarrierJump or AasTravel.WaterJump;
+				or AasTravel.BarrierJump or AasTravel.WaterJump or AasTravel.RocketJump;
+
+			// the blast that lifts it costs what it costs a player
+			if ( step.Travel == AasTravel.RocketJump && _progress == 0 && delta > 0 )
+			{
+				Effects.Explosion( Game, Arsenal.All.First( w => w.Class == "weapon_rocketlauncher" ), _from - Vector3.Up * OriginHeight );
+				Health = MathF.Max( 1, Health - 30 );
+			}
 
 			float duration = step.Travel switch
 			{
@@ -670,7 +680,7 @@ public sealed class Bot : Component, Component.IDamageable
 				var position = _from + span * _progress;
 				if ( airborne )
 				{
-					float apex = step.Travel == AasTravel.JumpPad ? 96 : step.Travel == AasTravel.WalkOffLedge ? 0 : 40;
+					float apex = step.Travel is AasTravel.JumpPad or AasTravel.RocketJump ? 96 : step.Travel == AasTravel.WalkOffLedge ? 0 : 40;
 					position += Vector3.Up * (apex * 4 * _progress * (1 - _progress));
 				}
 				else if ( step.Travel is AasTravel.Walk or AasTravel.Crouch )

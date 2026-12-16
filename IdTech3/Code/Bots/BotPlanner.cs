@@ -47,6 +47,9 @@ public sealed class BotPlanner
 	public float Appeal( string className ) =>
 		_weights.Weights.TryGetValue( className, out var w ) ? w.Evaluate( Have ) : 0;
 
+	/// <summary>Whether the bot can rocket jump right now.</summary>
+	public Func<bool> Tricks { get; set; }
+
 	/// <summary>Pick the next item. Null when nothing is worth walking to or reachable.</summary>
 	public (int Goal, List<BotStep> Steps)? Choose( Vector3 origin, float now )
 	{
@@ -62,7 +65,7 @@ public sealed class BotPlanner
 		float bestScore = 0;
 		foreach ( var (index, appeal) in ranked )
 		{
-			if ( _router.Route( origin, _goals[index].Position ) is not { } path ) continue;
+			if ( _router.Route( origin, _goals[index].Position, Tricks?.Invoke() == true ) is not { } path ) continue;
 			var (steps, seconds) = path;
 
 			float score = appeal / (1 + seconds / HalfAppeal);
