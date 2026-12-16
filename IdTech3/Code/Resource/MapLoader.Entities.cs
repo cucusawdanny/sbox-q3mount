@@ -194,6 +194,8 @@ sealed partial class MapLoader
 				if ( info.Name is not null && info.Fields.TryGetValue( "model", out var path ) )
 					_itemModels[info.Name] = path;
 			}
+			// the bot item list leaves invisibility out
+			_itemModels.TryAdd( "item_invis", "models/powerups/instant/invis.md3" );
 		}
 
 		if ( !_itemModels.TryGetValue( className, out var model ) || ModelResource( model ) is not { } resource ) return;
