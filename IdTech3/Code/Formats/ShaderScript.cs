@@ -401,7 +401,7 @@ public static class ShaderParser
 						case "oneminusvertex": s.AlphaGen = AlphaGen.OneMinusVertex; break;
 						case "entity": s.AlphaGen = AlphaGen.Entity; break;
 						case "oneminusentity": s.AlphaGen = AlphaGen.OneMinusEntity; break;
-						case "portal": s.AlphaGen = AlphaGen.Portal; break;
+						case "portal": s.AlphaGen = AlphaGen.Portal; s.ConstAlpha = Num.F( args.Count > 1 ? args[1] : "256", 256 ); break;
 						case "lightingspecular": s.AlphaGen = AlphaGen.LightingSpecular; break;
 						case "wave": s.AlphaGen = AlphaGen.Wave; s.AlphaWave = ParseWave( args, 1 ); break;
 						case "const":
