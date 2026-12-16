@@ -551,8 +551,12 @@ public sealed partial class Bot : Component, Component.IDamageable
 		Decay();
 		if ( GetComponent<BotAnimator>() is { } animator )
 		{
-			var path = $"models/weapons2/{Folder( _weapon )}/{Folder( _weapon )}.md3";
-			animator.Held = path;
+			if ( _heldFor != _weapon )
+			{
+				_heldFor = _weapon;
+				_heldPath = $"models/weapons2/{Folder( _weapon )}/{Folder( _weapon )}.md3";
+			}
+			animator.Held = _heldPath;
 		}
 
 		if ( Match.Teams && Team == 0 ) Team = Match.Balance();
@@ -626,6 +630,8 @@ public sealed partial class Bot : Component, Component.IDamageable
 	}
 
 	bool _staying;
+	Q3Weapon _heldFor;
+	string _heldPath;
 	GameObject _leader;
 	Vector3 _post, _orderTarget;
 

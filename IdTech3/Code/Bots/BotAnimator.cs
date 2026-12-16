@@ -16,6 +16,7 @@ public sealed class BotAnimator : Component
 	static readonly Dictionary<(string, int, int, string), Model> Frames = new();
 
 	PlayerAnimations _anims;
+	string _path;
 	ModelRenderer _renderer;
 	Vector3 _last;
 	float _time;
@@ -68,7 +69,7 @@ public sealed class BotAnimator : Component
 		}
 
 		var held = _death >= 0 ? null : Held;
-		var key = ($"{Game}/{Folder}", legs, torso, held);
+		var key = (_path ??= $"{Game}/{Folder}", legs, torso, held);
 		if ( !Frames.TryGetValue( key, out var model ) || !model.IsValid() )
 			Frames[key] = model = PlayerModelLoader.Build( game, Folder, ".md3", legs, torso, $"{Game}/{Folder}/f{legs}_{torso}_{(held is null ? "" : PathUtil.StripExtension( PathUtil.FileName( held ) ))}.vmdl", held );
 		if ( model is not null && _renderer.Model != model )
