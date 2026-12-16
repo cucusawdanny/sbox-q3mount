@@ -40,6 +40,31 @@ public sealed class Id3Entity : Component
 	}
 }
 
+/// <summary>A targeted target_speaker: toggles a looped sound, or plays a one-shot.</summary>
+[Title( "idTech3 Speaker" ), Category( "idTech3" ), Icon( "volume_up" )]
+public sealed class Speaker : Component, IId3Usable
+{
+	[Property] public SoundEvent Sound { get; set; }
+	[Property] public bool Looped { get; set; }
+	[Property] public bool On { get; set; }
+	[Property] public bool AtActivator { get; set; }
+
+	public void Use( GameObject activator )
+	{
+		if ( !Looped )
+		{
+			var at = AtActivator && activator.IsValid() ? activator.WorldPosition : WorldPosition;
+			if ( Sound is not null ) Sandbox.Sound.Play( Sound, at );
+			return;
+		}
+
+		if ( GetComponent<SoundPointComponent>() is not { } point ) return;
+		On = !On;
+		if ( On ) point.StartSound();
+		else point.StopSound();
+	}
+}
+
 public enum LiquidType { Water, Slime, Lava }
 
 /// <summary>Water, slime and lava volumes: buoyancy/drag for players, damage for slime and lava.</summary>

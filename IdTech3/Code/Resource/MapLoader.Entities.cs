@@ -197,42 +197,46 @@ sealed partial class MapLoader
 		return ev;
 	}
 
+	/// <summary>target_speaker: spawnflags LOOPED_ON 1, LOOPED_OFF 2, GLOBAL 4, ACTIVATOR 8.</summary>
 	void SpawnSpeaker( Entity e )
 	{
 		int flags = e.Int( "spawnflags" );
 		bool looped = (flags & 3) != 0;
 		bool global = (flags & 4) != 0;
 		var noise = e.Get( "noise" );
+		// "*name.wav" is a player model's own sound; Sarge is the default model
+		bool activator = noise?.StartsWith( "*" ) == true;
+		if ( activator ) noise = $"sound/player/sarge/{noise[1..]}";
+
 		var ev = BuildSoundEvent( noise, looped, e.Float( "volume", 255 ) > 1 ? e.Float( "volume", 255 ) / 255f : e.Float( "volume", 1 ), !global );
 		if ( ev is null ) return;
 
 		var go = NewEntityObject( e );
 		go.WorldPosition = Pos( e );
 
-		if ( looped )
-		{
-			var point = go.AddComponent<SoundPointComponent>();
-			point.SoundEvent = ev;
-			point.PlayOnStart = (flags & 1) != 0;
-			return;
-		}
-
-		var speaker = go.AddComponent<SoundPointComponent>();
-		speaker.SoundEvent = ev;
-		speaker.Force2d = global;
+		var point = go.AddComponent<SoundPointComponent>();
+		point.SoundEvent = ev;
+		point.Force2d = global;
+		point.PlayOnStart = (flags & 1) != 0;
 
 		// "wait" + "random": periodically repeating ambient sounds
 		float wait = e.Float( "wait" );
-		if ( wait > 0 && string.IsNullOrEmpty( e.TargetName ) )
+		if ( !looped && wait > 0 && string.IsNullOrEmpty( e.TargetName ) )
 		{
-			var point = go.AddComponent<SoundPointComponent>();
-			point.SoundEvent = ev;
+			float random = e.Float( "random" );
 			point.PlayOnStart = true;
 			point.Repeat = true;
-			float random = e.Float( "random" );
 			point.MinRepeatTime = MathF.Max( 0.1f, wait - random );
 			point.MaxRepeatTime = wait + random;
 		}
+
+		if ( string.IsNullOrEmpty( e.TargetName ) ) return;
+
+		var speaker = go.AddComponent<Speaker>();
+		speaker.Looped = looped;
+		speaker.On = point.PlayOnStart;
+		speaker.AtActivator = activator || (flags & 8) != 0;
+		speaker.Sound = ev;
 	}
 
 	SoundEvent FirstSound( params string[] candidates )
