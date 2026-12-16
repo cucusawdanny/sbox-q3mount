@@ -298,7 +298,7 @@ sealed partial class MapLoader
 		if ( collisionIndices.Count >= 3 )
 			builder.AddTraceMesh( collisionVerts, collisionIndices );
 
-		return new( hasCasters || hulls > 0 || collisionIndices.Count > 0 ? builder.Create() : null, hasUnshadowed ? unshadowed.Create() : null );
+		return new( hasCasters || hulls > 0 || collisionIndices.Count > 0 ? Keep( builder.Create() ) : null, hasUnshadowed ? Keep( unshadowed.Create() ) : null );
 	}
 
 	/// <summary>
@@ -354,7 +354,7 @@ sealed partial class MapLoader
 		go.Tags.Add( "world" );
 		go.Tags.Add( "passaudio" );
 		var collider = go.AddComponent<ModelCollider>();
-		collider.Model = builder.Create();
+		collider.Model = Keep( builder.Create() );
 		collider.Static = true;
 	}
 
@@ -473,7 +473,7 @@ sealed partial class MapLoader
 			var go = new GameObject( parent, true, "playerclip" );
 			go.Tags.Add( "playerclip" );
 			var collider = go.AddComponent<ModelCollider>();
-			collider.Model = builder.Create();
+			collider.Model = Keep( builder.Create() );
 			collider.Static = true;
 		}
 
@@ -484,7 +484,7 @@ sealed partial class MapLoader
 			var go = new GameObject( parent, true, type.ToString().ToLowerInvariant() );
 			go.Tags.Add( "water" );
 			var collider = go.AddComponent<ModelCollider>();
-			collider.Model = builder.Create();
+			collider.Model = Keep( builder.Create() );
 			collider.IsTrigger = true;
 			collider.Static = true;
 			go.AddComponent<Liquid>().Type = type;

@@ -18,6 +18,18 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 	readonly List<Texture> _lightmapPages = [];
 	int _pageSize;
 
+	/// <summary>
+	/// The saved scene names its brush models and nothing else holds them: without this they are freed,
+	/// and a map loaded again later comes up as error models with no collision.
+	/// </summary>
+	readonly List<Model> _models = [];
+
+	Model Keep( Model model )
+	{
+		_models.Add( model );
+		return model;
+	}
+
 	public MapLoader( GameData game, string path, bool skybox = false )
 	{
 		_game = game;
@@ -41,6 +53,7 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 		_bsp = BspFile.Load( data );
 		_materials.Clear();
 		_brushModels.Clear();
+		_models.Clear();
 
 		var portal = FindSkyPortal();
 		if ( _skybox )
