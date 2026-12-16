@@ -79,6 +79,9 @@ public static class Arsenal
 	/// <summary>One shot of a weapon: bots and players fire through here.</summary>
 	public static void Fire( Scene scene, Q3Weapon weapon, GameObject owner, Vector3 eye, Vector3 aim, float scale, string game )
 	{
+		if ( weapon != Gauntlet )
+			foreach ( var listener in scene.GetAllComponents<Bot>() ) listener.Hear( owner );
+
 		Play( game, weapon.FireSound, eye );
 		var muzzle = eye + aim * 24 + Vector3.Down * 6;
 		if ( weapon.Range != Gauntlet.Range ) Effects.Light( muzzle, new Color( 1, 0.75f, 0.4f ) * 2, 140, 0.06f );

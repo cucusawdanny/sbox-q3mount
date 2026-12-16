@@ -33,6 +33,29 @@ public sealed partial class Bot
 		ChooseWeapon( (who.WorldPosition - WorldPosition).Length );
 	}
 
+	TimeUntil _nextHear;
+
+	/// <summary>Where the last noise it paid attention to came from.</summary>
+	public Vector3? Noise { get; private set; }
+
+	/// <summary>A shot was fired: an alert bot turns towards it, and a bold one goes to see.</summary>
+	public void Hear( GameObject shooter )
+	{
+		if ( IsProxy || !Alive || !Aggressive || !_nextHear || _enemy.IsValid() || shooter == GameObject ) return;
+		if ( Match.Teams && shooter.GetComponent<Bot>() is { } friend && friend.Team == Team ) return;
+
+		var heading = shooter.WorldPosition - WorldPosition;
+		var alert = Math.Clamp( Trait( "CHARACTERISTIC_ALERTNESS", 0.5f ), 0, 1 );
+		if ( heading.Length > 600 + 900 * alert ) return;
+
+		_nextHear = 3;
+		Noise = shooter.WorldPosition;
+		if ( heading.WithZ( 0 ).LengthSquared > 1 ) WorldRotation = Rotation.LookAt( heading.WithZ( 0 ).Normal );
+
+		if ( !Roam || Match.Mode == Q3Mode.CaptureTheFlag || Health < 50 ) return;
+		if ( Trait( "CHARACTERISTIC_AGGRESSION", 0.5f ) >= 0.4f ) GoTo( shooter.WorldPosition );
+	}
+
 	/// <summary>The enemy slipped out of view: an aggressive bot goes after it.</summary>
 	void Chase()
 	{
