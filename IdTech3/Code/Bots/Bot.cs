@@ -49,6 +49,8 @@ public sealed class Bot : Component, Component.IDamageable
 	/// <summary>Shoot whatever it can see.</summary>
 	[Property] public bool Aggressive { get; set; } = true;
 
+	public bool Alive => !_dead;
+
 	/// <summary>True while it still has a route to walk.</summary>
 	public bool Travelling => _steps is not null;
 
@@ -213,9 +215,35 @@ public sealed class Bot : Component, Component.IDamageable
 		return new BotPlanner( aas, goals, weights, items );
 	}
 
+	TimeSince _blocked;
+	bool _waiting;
+
+	/// <summary>A closed door is in the way: stand until it opens, but not for ever.</summary>
+	bool DoorAhead()
+	{
+		var heading = (_steps[_step].To - _from).WithZ( 0 );
+		if ( heading.LengthSquared < 1 ) return false;
+
+		var from = Origin + Vector3.Up * 16;
+		var tr = Scene.Trace.Ray( from, from + heading.Normal * 32 ).IgnoreGameObjectHierarchy( GameObject ).Run();
+		if ( !tr.Hit || tr.GameObject?.Components.GetInAncestorsOrSelf<Mover>() is not { } door )
+		{
+			_waiting = false;
+			return false;
+		}
+
+		if ( !_waiting ) _blocked = 0;
+		_waiting = true;
+		// a shot or a touch opens most doors
+		door.Touched( GameObject );
+		return _blocked < 3;
+	}
+
 	/// <summary>Walk the route for this long, spilling into the following steps.</summary>
 	void Move( float delta )
 	{
+		if ( DoorAhead() ) return;
+
 		while ( _steps is not null && delta >= 0 )
 		{
 			var step = _steps[_step];
