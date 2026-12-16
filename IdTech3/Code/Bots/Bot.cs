@@ -523,9 +523,17 @@ public sealed class Bot : Component, Component.IDamageable
 			if ( !Roam || !_think ) return;
 			_think = 1;
 			Plan();
+			// nowhere to go from here for a while (a ledge with no way off): start again, as the game's bots do
+			if ( _steps is not null ) _lost = 0;
+			else if ( _lost > 10 )
+			{
+				_lost = 0;
+				Respawn();
+			}
 			return;
 		}
 
+		_lost = 0;
 		var before = WorldPosition;
 		Move( Time.Delta * (Powered( "item_haste" ) ? 1.3f : 1) );
 		Velocity = (WorldPosition - before) / Time.Delta;
@@ -533,6 +541,8 @@ public sealed class Bot : Component, Component.IDamageable
 		Footsteps();
 		if ( Aggressive ) Fight();
 	}
+
+	TimeSince _lost;
 
 	void Plan()
 	{
