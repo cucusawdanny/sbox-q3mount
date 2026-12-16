@@ -750,6 +750,67 @@ public sealed partial class Bot : Component, Component.IDamageable
 		return _blocked < 3;
 	}
 
+	Bobbing _ride;
+	Vector3 _rideAt;
+	object _rideRoute;
+	int _rideStep;
+	TimeSince _riding;
+
+	/// <summary>
+	/// On a moving platform step: wait for the platform, stand on it, and step off at the far side.
+	/// True while the bot is waiting or being carried. A platform that never comes is given up on.
+	/// </summary>
+	bool Ride( BotStep step )
+	{
+		if ( step.Travel != AasTravel.FuncBob ) return false;
+		if ( _rideRoute != _steps || _rideStep != _step )
+		{
+			(_rideRoute, _rideStep, _ride, _riding) = (_steps, _step, null, 0);
+		}
+		if ( _progress > 0 ) return false;
+
+		if ( _ride is null )
+		{
+			if ( _riding > 15 ) return false;
+			foreach ( var platform in Scene.GetAllComponents<Bobbing>() )
+			{
+				if ( Deck( platform, _from, 128 ) is not { } deck ) continue;
+				_ride = platform;
+				_rideAt = deck - platform.WorldPosition;
+				_riding = 0;
+				break;
+			}
+			if ( _ride is null ) return true;
+		}
+
+		if ( !_ride.IsValid() || _riding > 20 ) return false;
+		Origin = _ride.WorldPosition + _rideAt + Vector3.Up * OriginHeight;
+		// stepping off is a jump, which carries further than stepping on
+		if ( Deck( _ride, step.To, 224 ) is null ) return true;
+
+		_from = Origin;
+		_progress = 0.999f;
+		return false;
+	}
+
+	/// <summary>Where on the platform someone at this place could step to or from right now, or null.</summary>
+	Vector3? Deck( Bobbing platform, Vector3 origin, float reach )
+	{
+		if ( platform.GetComponent<Collider>() is not { } box ) return null;
+		var bounds = box.GetWorldBounds();
+		var near = bounds.ClosestPoint( origin ).WithZ( 0 );
+		if ( (origin.WithZ( 0 ) - near).Length > reach ) return null;
+
+		// a little way in from the edge, and level with the feet
+		var at = near + (bounds.Center.WithZ( 0 ) - near).ClampLength( 24 );
+		var feet = origin.z - OriginHeight;
+		foreach ( var hit in Scene.Trace.Ray( at.WithZ( feet + 40 ), at.WithZ( feet - 40 ) ).IgnoreGameObjectHierarchy( GameObject ).RunAll() )
+		{
+			if ( !hit.StartedSolid && hit.GameObject == platform.GameObject ) return hit.HitPosition;
+		}
+		return null;
+	}
+
 	/// <summary>Walk the route for this long, spilling into the following steps.</summary>
 	void Move( float delta )
 	{
@@ -758,6 +819,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		while ( _steps is not null && delta >= 0 )
 		{
 			var step = _steps[_step];
+			if ( Ride( step ) ) return;
 			var span = step.To - _from;
 			bool airborne = step.Travel is AasTravel.Jump or AasTravel.JumpPad or AasTravel.WalkOffLedge
 				or AasTravel.BarrierJump or AasTravel.WaterJump or AasTravel.RocketJump;
