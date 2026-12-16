@@ -1,0 +1,80 @@
+namespace IdTech3;
+
+/// <summary>How a bot behaves once there is someone to fight, from its character file.</summary>
+public sealed partial class Bot
+{
+	const float FightRange = 900;
+
+	Vector3 _lastSeen;
+	TimeUntil _turnAway;
+	float _side = 1;
+
+	/// <summary>Who it is fighting.</summary>
+	public Component Enemy => _enemy.IsValid() ? _enemy : null;
+
+	/// <summary>Standing its ground and dodging instead of walking to an item.</summary>
+	public bool Dodging { get; private set; }
+
+	float Accuracy => Math.Clamp( Trait( $"CHARACTERISTIC_AIM_ACCURACY_{_weapon.Class["weapon_".Length..].ToUpperInvariant()}",
+		Trait( "CHARACTERISTIC_AIM_ACCURACY", 0.5f ) ), 0, 1 );
+
+	/// <summary>Being shot gives the shooter away.</summary>
+	void Noticed( GameObject attacker )
+	{
+		if ( !Aggressive || !attacker.IsValid() || attacker == GameObject || _enemy.IsValid() ) return;
+		Component who = attacker.GetComponent<Bot>();
+		who ??= attacker.GetComponent<PlayerController>();
+		if ( who is null ) return;
+
+		_enemy = who;
+		_lastSeen = who.WorldPosition;
+		_reacted = Trait( "CHARACTERISTIC_REACTIONTIME", 1 ) * 0.4f;
+		_nextLook = 1;
+		ChooseWeapon( (who.WorldPosition - WorldPosition).Length );
+	}
+
+	/// <summary>The enemy slipped out of view: an aggressive bot goes after it.</summary>
+	void Chase()
+	{
+		Dodging = false;
+		if ( !Roam || Match.Mode == Q3Mode.CaptureTheFlag || Health < 50 ) return;
+		if ( Trait( "CHARACTERISTIC_AGGRESSION", 0.5f ) < 0.4f ) return;
+		GoTo( _lastSeen );
+	}
+
+	/// <summary>Side to side, without walking off ledges or into walls.</summary>
+	void Dodge( Vector3 aim )
+	{
+		float skill = Math.Clamp( Trait( "CHARACTERISTIC_ATTACK_SKILL", 0.5f ), 0, 1 );
+		float distance = (_enemy.WorldPosition - WorldPosition).Length;
+
+		// flag runs and the badly hurt keep moving
+		Dodging = skill > 0.3f && Health > 40 && Match.Mode != Q3Mode.CaptureTheFlag && distance < FightRange;
+		if ( !Dodging ) return;
+
+		_steps = null;
+		if ( _turnAway )
+		{
+			_side = -_side;
+			_turnAway = Sandbox.Game.Random.Float( 0.3f, 1.3f );
+		}
+
+		var side = Vector3.Cross( aim.WithZ( 0 ).Normal, Vector3.Up ) * _side;
+		var step = side * Speed * (0.4f + skill * 0.5f) * Time.Delta;
+		var chest = Origin;
+		var wall = Scene.Trace.Ray( chest, chest + side * 32 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile" ).Run();
+		var next = WorldPosition + step;
+		var floor = Scene.Trace.Ray( next + side * 16 + Vector3.Up * 24, next + side * 16 - Vector3.Up * 32 )
+			.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile", "npc" ).Run();
+		if ( wall.Hit || !floor.Hit || floor.StartedSolid )
+		{
+			_side = -_side;
+			Velocity = Vector3.Zero;
+			return;
+		}
+
+		next.z = floor.HitPosition.z;
+		Velocity = (next - WorldPosition) / Time.Delta;
+		WorldPosition = next;
+	}
+}

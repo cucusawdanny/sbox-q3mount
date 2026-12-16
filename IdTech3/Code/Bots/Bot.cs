@@ -52,7 +52,7 @@ public sealed class BotMap : Component
 /// (no physics); it does not fight yet, and does not ride platforms.
 /// </summary>
 [Title( "idTech3 Bot" ), Category( "idTech3" ), Icon( "smart_toy" )]
-public sealed class Bot : Component, Component.IDamageable
+public sealed partial class Bot : Component, Component.IDamageable
 {
 	const float Speed = 320;
 	/// <summary>A player origin is this far above the feet.</summary>
@@ -271,6 +271,7 @@ public sealed class Bot : Component, Component.IDamageable
 		Health -= amount - saved;
 		if ( Health > 0 )
 		{
+			Noticed( damage.Attacker );
 			if ( _nextPain )
 			{
 				_nextPain = 0.7f;
@@ -416,10 +417,16 @@ public sealed class Bot : Component, Component.IDamageable
 			_nextLook = 0.3f;
 			var seen = FindEnemy();
 			if ( seen != _enemy && seen is not null ) _reacted = Trait( "CHARACTERISTIC_REACTIONTIME", 1 ) * 0.4f;
+			if ( seen is null && _enemy.IsValid() && _enemy is not Bot { _dead: true } ) Chase();
 			_enemy = seen;
+			if ( seen is not null ) _lastSeen = seen.WorldPosition;
 			if ( _enemy.IsValid() ) ChooseWeapon( (_enemy.WorldPosition - WorldPosition).Length );
 		}
-		if ( !_enemy.IsValid() || _enemy is Bot { _dead: true } ) return;
+		if ( !_enemy.IsValid() || _enemy is Bot { _dead: true } )
+		{
+			Dodging = false;
+			return;
+		}
 
 		var eye = Origin + Vector3.Up * 26;
 		var target = _enemy.WorldPosition + Vector3.Up * 36;
@@ -434,6 +441,7 @@ public sealed class Bot : Component, Component.IDamageable
 
 		var aim = (target - eye).Normal;
 		WorldRotation = Rotation.LookAt( aim.WithZ( 0 ).Normal );
+		if ( Roam || Aggressive ) Dodge( aim );
 		if ( !_reacted || !_nextShot ) return;
 		if ( _weapon.Speed == 0 && (target - eye).Length > _weapon.Range + 16 ) return;
 		if ( _weapon.AmmoInventory is { } slot )
@@ -447,7 +455,7 @@ public sealed class Bot : Component, Component.IDamageable
 		}
 		_nextShot = _weapon.Interval / (Powered( "item_haste" ) ? 1.3f : 1);
 
-		float error = (1 - Math.Clamp( Trait( "CHARACTERISTIC_AIM_ACCURACY", 0.5f ), 0, 1 )) * 0.08f;
+		float error = (1 - Accuracy) * 0.08f;
 		aim = (aim + Vector3.Random * error).Normal;
 		Fire( eye, aim );
 	}
@@ -520,7 +528,7 @@ public sealed class Bot : Component, Component.IDamageable
 			Velocity = Vector3.Zero;
 			Collect();
 			if ( Aggressive ) Fight();
-			if ( !Roam || !_think ) return;
+			if ( !Roam || Dodging || !_think ) return;
 			_think = 1;
 			Plan();
 			// nowhere to go from here for a while (a ledge with no way off): start again, as the game's bots do
