@@ -385,32 +385,8 @@ public sealed class Bot : Component, Component.IDamageable
 
 	void Fire( Vector3 eye, Vector3 aim )
 	{
-		float scale = Powered( "item_quad" ) ? 3 : 1;
 		GetComponent<BotAnimator>()?.Attack();
-		Play( _weapon.FireSound, eye );
-
-		if ( _weapon.Speed > 0 )
-		{
-			var go = new GameObject( true, "missile" ) { WorldPosition = eye, WorldRotation = Rotation.LookAt( aim ) };
-			go.Tags.Add( "missile" );
-			var missile = go.AddComponent<Missile>();
-			missile.Weapon = _weapon;
-			missile.Owner = GameObject;
-			missile.Velocity = aim * _weapon.Speed;
-			missile.Scale = scale;
-			missile.Game = Game;
-			if ( _weapon.Missile is { } path && GameData.Find( Game ) is { } game && game.Fs.Exists( path ) )
-				go.AddComponent<ModelRenderer>().Model = Model.Load( game.FileResourcePath( path, ".vmdl" ) );
-			return;
-		}
-
-		for ( int i = 0; i < _weapon.Pellets; i++ )
-		{
-			var direction = (aim + Vector3.Random * _weapon.Spread).Normal;
-			var hit = Scene.Trace.Ray( eye, eye + direction * _weapon.Range ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile" ).Run();
-			var victim = hit.GameObject?.Components.GetInAncestorsOrSelf<IDamageable>();
-			victim?.OnDamage( new DamageInfo( _weapon.Damage * scale, GameObject, GameObject ) );
-		}
+		Arsenal.Fire( Scene, _weapon, GameObject, eye, aim, Powered( "item_quad" ) ? 3 : 1, Game );
 	}
 
 	/// <summary>How it moved over the last tick.</summary>

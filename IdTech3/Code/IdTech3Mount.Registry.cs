@@ -70,6 +70,7 @@ public abstract partial class IdTech3Mount
 
 		game.Mount.RegisterGameAssets( context, game, files );
 		BotPrefab.Register( context, game, files );
+		Q3WeaponPrefab.Register( context, game );
 
 		// shader scripts defined by this directory become materials, and their animMaps atlases
 		var shaderNames = new HashSet<string>( StringComparer.OrdinalIgnoreCase );

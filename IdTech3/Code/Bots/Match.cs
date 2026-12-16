@@ -74,7 +74,11 @@ public sealed class Q3Match : Component
 	public void Killed( Bot victim, GameObject attacker, string weapon )
 	{
 		var killer = attacker?.GetComponent<Bot>();
-		if ( killer is null || killer == victim )
+		if ( killer is null && attacker.IsValid() && attacker.GetComponentInChildren<PlayerController>() is not null )
+		{
+			Say( $"{victim.DisplayName} was fragged by a player" );
+		}
+		else if ( killer is null || killer == victim )
 		{
 			victim.Score--;
 			Say( $"{victim.DisplayName} died" );

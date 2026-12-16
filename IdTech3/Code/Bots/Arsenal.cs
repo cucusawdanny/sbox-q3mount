@@ -55,4 +55,43 @@ public static class Arsenal
 		{ Speed = 2000, SplashDamage = 100, SplashRadius = 120, Missile = "models/weaphits/bfg.md3",
 			FireSound = "sound/weapons/bfg/bfg_fire.wav", BoomSound = Explosion, Loaded = 20, Box = 15, AmmoClass = "ammo_bfg" },
 	];
+
+	static readonly Dictionary<(string, string), SoundEvent> Sounds = new();
+
+	static void Play( string game, string path, Vector3 at )
+	{
+		if ( path is null ) return;
+		if ( !Sounds.TryGetValue( (game, path), out var sound ) || !sound.IsValid() )
+			Sounds[(game, path)] = sound = GameData.Find( game )?.PositionalSound( path );
+		if ( sound is not null ) Sandbox.Sound.Play( sound, at );
+	}
+
+	/// <summary>One shot of a weapon: bots and players fire through here.</summary>
+	public static void Fire( Scene scene, Q3Weapon weapon, GameObject owner, Vector3 eye, Vector3 aim, float scale, string game )
+	{
+		Play( game, weapon.FireSound, eye );
+
+		if ( weapon.Speed > 0 )
+		{
+			var go = new GameObject( true, "missile" ) { WorldPosition = eye, WorldRotation = Rotation.LookAt( aim ) };
+			go.Tags.Add( "missile" );
+			var missile = go.AddComponent<Missile>();
+			missile.Weapon = weapon;
+			missile.Owner = owner;
+			missile.Velocity = aim * weapon.Speed;
+			missile.Scale = scale;
+			missile.Game = game;
+			if ( weapon.Missile is { } path && GameData.Find( game ) is { } data && data.Fs.Exists( path ) )
+				go.AddComponent<ModelRenderer>().Model = Model.Load( data.FileResourcePath( path, ".vmdl" ) );
+			return;
+		}
+
+		for ( int i = 0; i < weapon.Pellets; i++ )
+		{
+			var direction = (aim + Vector3.Random * weapon.Spread).Normal;
+			var hit = scene.Trace.Ray( eye, eye + direction * weapon.Range ).IgnoreGameObjectHierarchy( owner ).WithoutTags( "trigger", "missile" ).Run();
+			var victim = hit.GameObject?.Components.GetInAncestorsOrSelf<Component.IDamageable>();
+			victim?.OnDamage( new DamageInfo( weapon.Damage * scale, owner, owner ) );
+		}
+	}
 }

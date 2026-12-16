@@ -119,7 +119,9 @@ sealed partial class MapLoader
 		{
 			var spot = NewEntityObject( e );
 			spot.WorldPosition = Pos( e );
-			spot.AddComponent<ItemSpot>().ClassName = item;
+			var marker = spot.AddComponent<ItemSpot>();
+			marker.ClassName = item;
+			marker.Game = _game.Key;
 			ShowItem( spot, item );
 			// keep going: games whose items have their own model still draw it below
 		}
