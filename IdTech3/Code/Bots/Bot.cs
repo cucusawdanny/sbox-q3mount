@@ -367,7 +367,10 @@ public sealed partial class Bot : Component, Component.IDamageable
 		GetComponent<BotAnimator>()?.Revive();
 	}
 
-	static string Folder( Q3Weapon weapon ) => weapon.Class["weapon_".Length..] switch
+	static string Folder( Q3Weapon weapon ) => WeaponFolder( weapon.Class );
+
+	/// <summary>Where a weapon's model lives under models/weapons2.</summary>
+	public static string WeaponFolder( string className ) => className["weapon_".Length..] switch
 	{
 		"grenadelauncher" => "grenadel",
 		"rocketlauncher" => "rocketl",
