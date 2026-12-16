@@ -689,7 +689,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		if ( _chat is null || name is null || !_chat.Chats.TryGetValue( name, out var types ) || !types.TryGetValue( type, out var lines ) || lines.Count == 0 ) return;
 
 		_spoke = 0;
-		var line = System.Text.RegularExpressions.Regex.Replace( Sandbox.Game.Random.FromList( lines ), "\\{[^}]*\\}", about );
+		var line = Fill( Sandbox.Game.Random.FromList( lines ), about );
 		Match.Say( $"{DisplayName}: {line}" );
 	}
 
