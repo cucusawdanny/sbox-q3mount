@@ -18,7 +18,40 @@ public sealed class BotMap : Component
 
 	AasFile _aas;
 
-	public AasFile Navigation => _aas ??= GameData.Find( Game ) is { } game ? AasFile.Load( game.Read( NavigationFile ) ) : null;
+	public AasFile Navigation => _aas ??= !string.IsNullOrEmpty( NavigationFile ) && GameData.Find( Game ) is { } game
+		? AasFile.Load( game.Read( NavigationFile ) ) : null;
+
+	/// <summary>Use the generated navigation mesh even when the map has an .aas file.</summary>
+	[Property] public bool ForceNavMesh { get; set; }
+
+	Task<bool> _mesh;
+	NavMeshRouter _meshRouter;
+
+	/// <summary>The router for this map. Null while the navigation mesh is still being generated.</summary>
+	public IBotRouter Router()
+	{
+		if ( !ForceNavMesh && Navigation is { } aas ) return new AasRouter( aas );
+
+		if ( _mesh is null )
+		{
+			var mesh = Scene.NavMesh;
+			mesh.IsEnabled = true;
+			mesh.AgentRadius = 15;
+			mesh.AgentHeight = 56;
+			mesh.AgentStepSize = 18;
+			mesh.AgentMaxSlope = 46;
+			mesh.GenerateLinks = true;
+
+			// doors open for bots, so they must not cut the mesh in two
+			foreach ( var door in Scene.GetAllComponents<Mover>().Where( m => m.Kind != MoverKind.Plat ) ) door.GameObject.Tags.Add( "nav_ignore" );
+			mesh.ExcludedBodies.Add( "nav_ignore" );
+			mesh.AgentMaxDrop = 512;
+			mesh.AgentMaxJumpHeight = 48;
+			mesh.AgentMaxJumpDistance = 128;
+			_mesh = mesh.Generate( Scene.PhysicsWorld );
+		}
+		return _mesh.IsCompleted ? _meshRouter ??= new NavMeshRouter( Scene ) : null;
+	}
 }
 
 /// <summary>
@@ -59,7 +92,7 @@ public sealed class Bot : Component, Component.IDamageable
 	{
 		_planner ??= CreatePlanner();
 		Settle();
-		if ( _planner?.RouteTo( Origin, target + Vector3.Up * OriginHeight ) is not { } path ) return null;
+		if ( _router?.Route( Origin, target ) is not { } path ) return null;
 		_steps = path.Steps;
 		_goal = -1;
 		_step = 0;
@@ -69,6 +102,7 @@ public sealed class Bot : Component, Component.IDamageable
 	}
 
 	BotPlanner _planner;
+	IBotRouter _router;
 	Component _enemy;
 	TimeUntil _nextShot, _nextLook, _respawn;
 	bool _dead;
@@ -202,7 +236,7 @@ public sealed class Bot : Component, Component.IDamageable
 	{
 		var map = Scene.GetAllComponents<BotMap>().FirstOrDefault();
 		var game = GameData.Find( Game );
-		if ( map?.Navigation is not { } aas || game is null ) return null;
+		if ( (_router = map?.Router()) is null || game is null ) return null;
 
 		var character = BotFileReader.Load( game.Fs.ReadText, Script );
 		if ( character is null || !character.Constants.TryGetValue( "CHARACTERISTIC_ITEMWEIGHTS", out var key ) ) return null;
@@ -212,7 +246,7 @@ public sealed class Bot : Component, Component.IDamageable
 		if ( weights is null || items is null ) return null;
 
 		var goals = Scene.GetAllComponents<ItemSpot>().Select( s => new BotGoal( s.ClassName, s.WorldPosition ) ).ToList();
-		return new BotPlanner( aas, goals, weights, items );
+		return new BotPlanner( _router, goals, weights, items );
 	}
 
 	TimeSince _blocked;

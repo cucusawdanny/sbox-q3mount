@@ -75,13 +75,11 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 		if ( portal is not null ) BuildSkyPortal( world, portal );
 		SpawnEntities();
 
+		// bots read the map's own navigation file, or generate a mesh when it has none
 		var navigation = $"maps/{MapName}.aas";
-		if ( _game.Fs.Exists( navigation ) )
-		{
-			var bots = world.AddComponent<BotMap>();
-			bots.Game = _game.Key;
-			bots.NavigationFile = navigation;
-		}
+		var bots = world.AddComponent<BotMap>();
+		bots.Game = _game.Key;
+		bots.NavigationFile = _game.Fs.Exists( navigation ) ? navigation : null;
 
 		var message = worldspawn.Get( "message" );
 		if ( !string.IsNullOrWhiteSpace( message ) )

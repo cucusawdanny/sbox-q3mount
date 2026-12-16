@@ -1,0 +1,199 @@
+using IdTech3.Formats;
+using Sandbox.Navigation;
+
+namespace IdTech3;
+
+/// <summary>Finds the way between two places on a map.</summary>
+public interface IBotRouter
+{
+	/// <summary>
+	/// The steps between two player origins (or item positions) and the seconds they take.
+	/// Null when there is no way.
+	/// </summary>
+	(List<BotStep> Steps, float Seconds)? Route( Vector3 from, Vector3 to );
+}
+
+/// <summary>Routes over the area links of the map's .aas file.</summary>
+public sealed class AasRouter( AasFile aas ) : IBotRouter
+{
+	public (List<BotStep> Steps, float Seconds)? Route( Vector3 from, Vector3 to )
+	{
+		from = StandingPoint( from );
+		if ( Entry( from ) is not { } start ) return null;
+		to = StandingPoint( to );
+		if ( AasRoute.Find( aas, start, to ) is not { } route ) return null;
+
+		var steps = new List<BotStep>();
+		if ( start != from ) steps.Add( new BotStep( AasTravel.Walk, start, 0 ) );
+		var at = start;
+		float seconds = 0;
+		foreach ( var r in route )
+		{
+			seconds += (r.Start - at).Length / 320 + r.Time / 100f;
+			steps.Add( new BotStep( AasTravel.Walk, r.Start, 0 ) );
+			steps.Add( new BotStep( r.Travel, r.End, r.Time ) );
+			at = r.End;
+		}
+		seconds += (to - at).Length / 320;
+		steps.Add( new BotStep( AasTravel.Walk, to, 0 ) );
+		return (steps, seconds);
+	}
+
+	/// <summary>
+	/// Items rest below a player's origin and spawn points hang above it, so look both ways for the
+	/// nearest point in an area that leads somewhere.
+	/// </summary>
+	Vector3 StandingPoint( Vector3 item )
+	{
+		Vector3? any = null;
+		for ( int step = 0; step <= 32; step++ )
+		{
+			// 0, +4, -4, +8, -8 ... 64 either way
+			var point = item + Vector3.Up * ((step + 1) / 2 * (step % 2 == 1 ? 4 : -4));
+			int area = aas.AreaAt( point );
+			if ( area == 0 ) continue;
+			if ( aas.Areas[area].ReachCount > 0 ) return point;
+			any ??= point;
+		}
+		return any ?? item;
+	}
+
+	/// <summary>
+	/// Where a route can begin. Some spots lead nowhere in the navigation data: walk over to the
+	/// closest area that does.
+	/// </summary>
+	Vector3? Entry( Vector3 origin )
+	{
+		int area = aas.AreaAt( origin );
+		if ( area != 0 && aas.Areas[area].ReachCount > 0 ) return origin;
+		return aas.Areas.Where( a => a.ReachCount > 0 && (a.Center - origin).Length < 384 )
+			.OrderBy( a => (a.Center - origin).LengthSquared ).Select( a => (Vector3?)a.Center ).FirstOrDefault();
+	}
+}
+
+/// <summary>A one-way shortcut the walking mesh cannot see: a jump pad or a teleporter.</summary>
+public record struct BotLink( AasTravel Travel, Vector3 From, Vector3 To );
+
+/// <summary>
+/// For maps without an .aas file: the navigation mesh s&amp;box generates from their collision, joined
+/// up by the map's jump pads and teleporters.
+/// </summary>
+public sealed class NavMeshRouter : IBotRouter
+{
+	readonly NavMesh _mesh;
+	readonly List<BotLink> _links = [];
+	// walking between two links never changes, so each is worked out once
+	readonly Dictionary<(Vector3, Vector3), List<Vector3>> _walks = new();
+
+	public NavMeshRouter( Scene scene )
+	{
+		_mesh = scene.NavMesh;
+
+		foreach ( var teleporter in scene.GetAllComponents<Teleporter>() )
+		{
+			var at = Centre( teleporter );
+			_links.Add( new BotLink( AasTravel.Teleport, at, teleporter.Destination ) );
+		}
+
+		foreach ( var pad in scene.GetAllComponents<JumpPad>() )
+		{
+			var at = Centre( pad );
+			if ( !pad.UseTarget ) continue;
+			// the target is the top of the arc, so it comes down about as far again beyond it
+			var beyond = pad.Target + (pad.Target - at).WithZ( 0 );
+			var floor = scene.Trace.Ray( beyond + Vector3.Up * 32, beyond + Vector3.Down * 2048 ).Run();
+			_links.Add( new BotLink( AasTravel.JumpPad, at, floor.Hit ? floor.HitPosition : pad.Target ) );
+		}
+
+		// a lift waits lowered; stepping on takes the rider up by as far as it travels
+		foreach ( var plat in scene.GetAllComponents<MoverTrigger>().Where( t => t.Mover.IsValid() && t.Mover.Kind == MoverKind.Plat ) )
+		{
+			if ( plat.GetComponent<Collider>() is not { } box ) continue;
+			var bounds = box.GetWorldBounds();
+			var at = bounds.Center.WithZ( bounds.Mins.z );
+			_links.Add( new BotLink( AasTravel.Elevator, at, at + Vector3.Up * plat.Mover.Move.Length ) );
+		}
+	}
+
+	static Vector3 Centre( Component trigger ) =>
+		trigger.GetComponent<Collider>() is { } box ? box.GetWorldBounds().Center : trigger.WorldPosition;
+
+	/// <summary>Points to walk through between two places on the floor, or null.</summary>
+	List<Vector3> Walk( Vector3 from, Vector3 to )
+	{
+		if ( _walks.TryGetValue( (from, to), out var known ) ) return known;
+
+		List<Vector3> points = null;
+		if ( _mesh.GetClosestPoint( from, 96 ) is { } start && _mesh.GetClosestPoint( to, 96 ) is { } end )
+		{
+			var path = _mesh.CalculatePath( new CalculatePathRequest { Start = start, Target = end } );
+			// a partial path stops short of the goal
+			if ( path.IsValid && path.Points.Count > 0 && (path.Points[^1].Position - end).Length <= 48 )
+				points = path.Points.Select( p => p.Position ).ToList();
+		}
+		return _walks[(from, to)] = points;
+	}
+
+	static float Seconds( Vector3 from, List<Vector3> points )
+	{
+		float length = 0;
+		foreach ( var p in points )
+		{
+			length += (p - from).Length;
+			from = p;
+		}
+		return length / 320;
+	}
+
+	public (List<BotStep> Steps, float Seconds)? Route( Vector3 from, Vector3 to )
+	{
+		var up = Vector3.Up * Bot.OriginHeight;
+		var start = from - up;
+		var goal = to - up;
+
+		// shortest way over: walk to a link, ride it, repeat, then walk to the goal (-1)
+		var cost = new Dictionary<int, float>();
+		var via = new Dictionary<int, (int Previous, List<Vector3> Walk)>();
+		var open = new PriorityQueue<int, float>();
+		var done = new HashSet<int>();
+
+		void Reach( int node, int previous, Vector3 here, Vector3 there, float spent )
+		{
+			if ( Walk( here, there ) is not { } walk ) return;
+			float next = spent + Seconds( here, walk ) + (node < 0 ? 0 : 0.8f);
+			if ( cost.TryGetValue( node, out var best ) && best <= next ) return;
+			cost[node] = next;
+			via[node] = (previous, walk);
+			open.Enqueue( node, next );
+		}
+
+		const int Start = -2, Goal = -1;
+		open.Enqueue( Start, 0 );
+		while ( open.TryDequeue( out int node, out float spent ) )
+		{
+			if ( node == Goal ) break;
+			if ( !done.Add( node ) ) continue;
+			var here = node == Start ? start : _links[node].To;
+			Reach( Goal, node, here, goal, spent );
+			for ( int i = 0; i < _links.Count; i++ )
+			{
+				if ( !done.Contains( i ) ) Reach( i, node, here, _links[i].From, spent );
+			}
+		}
+
+		if ( !via.ContainsKey( Goal ) ) return null;
+
+		var steps = new List<BotStep>();
+		for ( int node = Goal; node != Start; node = via[node].Previous )
+		{
+			var leg = via[node].Walk.Select( p => new BotStep( AasTravel.Walk, p + up, 0 ) ).ToList();
+			if ( node >= 0 )
+			{
+				var link = _links[node];
+				leg.Add( new BotStep( link.Travel, link.To + up, 100 ) );
+			}
+			steps.InsertRange( 0, leg );
+		}
+		return (steps, cost[Goal]);
+	}
+}
