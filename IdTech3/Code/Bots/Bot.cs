@@ -238,20 +238,49 @@ public sealed class Bot : Component, Component.IDamageable
 		float saved = MathF.Min( Armor, amount * 0.66f );
 		Armor -= saved;
 		Health -= amount - saved;
-		if ( Health > 0 ) return;
+		if ( Health > 0 )
+		{
+			if ( _nextPain )
+			{
+				_nextPain = 0.7f;
+				Voice( Health < 25 ? "pain25_1" : Health < 50 ? "pain50_1" : Health < 75 ? "pain75_1" : "pain100_1" );
+			}
+			return;
+		}
 
 		Match.Killed( this, damage.Attacker, damage.Attacker?.GetComponent<Bot>()?.WeaponName );
 		_dead = true;
 		_respawn = RespawnDelay;
 		_enemy = null;
 		_steps = null;
-		SetShown( false );
+		Velocity = Vector3.Zero;
+		SetSolid( false );
+		GetComponent<BotAnimator>()?.Die();
+		Voice( $"death{Sandbox.Game.Random.Int( 1, 3 )}" );
 	}
 
-	void SetShown( bool shown )
+	/// <summary>A corpse stays to be seen but cannot be hit.</summary>
+	void SetSolid( bool solid )
 	{
-		foreach ( var child in GameObject.Children )
-			child.Enabled = shown;
+		foreach ( var child in GameObject.Children.Where( c => c.Name == "Collider" ) )
+			child.Enabled = solid;
+	}
+
+	/// <summary>One of the character's own sounds, or Sarge's where it has none.</summary>
+	void Voice( string name )
+	{
+		if ( GameData.Find( Game ) is not { } game || GetComponent<BotAnimator>()?.Folder is not { } folder ) return;
+		var path = $"sound/player/{folder[(folder.LastIndexOf( '/' ) + 1)..]}/{name}.wav";
+		Play( game.Fs.Exists( path ) ? path : $"sound/player/sarge/{name}.wav", Origin );
+	}
+
+	TimeUntil _nextStep, _nextPain;
+
+	void Footsteps()
+	{
+		if ( !_nextStep || Velocity.WithZ( 0 ).Length < 100 || MathF.Abs( Velocity.z ) > 100 ) return;
+		_nextStep = 0.34f;
+		Play( $"sound/player/footsteps/step{Sandbox.Game.Random.Int( 1, 4 )}.wav", WorldPosition );
 	}
 
 	void Respawn()
@@ -270,8 +299,17 @@ public sealed class Bot : Component, Component.IDamageable
 		_powerups.Clear();
 		_dead = false;
 		_planner = null;
-		SetShown( true );
+		SetSolid( true );
+		GetComponent<BotAnimator>()?.Revive();
 	}
+
+	static string Folder( Q3Weapon weapon ) => weapon.Class["weapon_".Length..] switch
+	{
+		"grenadelauncher" => "grenadel",
+		"rocketlauncher" => "rocketl",
+		"plasmagun" => "plasma",
+		var other => other
+	};
 
 	/// <summary>A characteristic from the bot's character file at the nearest skill level it defines.</summary>
 	float Trait( string name, float fallback )
@@ -428,6 +466,11 @@ public sealed class Bot : Component, Component.IDamageable
 		}
 
 		Decay();
+		if ( GetComponent<BotAnimator>() is { } animator )
+		{
+			var path = $"models/weapons2/{Folder( _weapon )}/{Folder( _weapon )}.md3";
+			animator.Held = path;
+		}
 
 		if ( Match.Teams && Team == 0 ) Team = Match.Balance();
 		if ( Roam ) Objective();
@@ -447,6 +490,7 @@ public sealed class Bot : Component, Component.IDamageable
 		Move( Time.Delta * (Powered( "item_haste" ) ? 1.3f : 1) );
 		Velocity = (WorldPosition - before) / Time.Delta;
 		Collect();
+		Footsteps();
 		if ( Aggressive ) Fight();
 	}
 

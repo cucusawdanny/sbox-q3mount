@@ -232,7 +232,7 @@ sealed class PlayerModelLoader( GameData game, string dir, string ext ) : Resour
 	}
 
 	/// <summary>The assembled player with its legs and torso at the given animation frames.</summary>
-	public static Model Build( GameData game, string dir, string ext, int legsFrame, int torsoFrame, string path )
+	public static Model Build( GameData game, string dir, string ext, int legsFrame, int torsoFrame, string path, string weapon = null )
 	{
 
 		var lower = ModelReader.Load( game.Read( $"{dir}/lower{ext}" ), "lower", legsFrame );
@@ -252,6 +252,11 @@ sealed class PlayerModelLoader( GameData game, string dir, string ext ) : Resour
 			.Select( f => f["lower_".Length..] )
 			.ToList();
 
+		// what it holds sits on the torso's weapon tag
+		var held = weapon is not null && game.Fs.Exists( weapon ) ? ModelReader.Load( game.Read( weapon ), "weapon", 0 ) : null;
+		if ( held is not null && upper.FindTag( "tag_weapon" ) is { } wt ) held.Transform( wt.Origin, wt.Axis );
+		else held = null;
+
 		var parts = new[] { ("lower", lower), ("upper", upper), ("head", head) };
 		var combined = new ModelData { Name = dir };
 		var partOf = new Dictionary<ModelSurface, string>();
@@ -261,11 +266,16 @@ sealed class PlayerModelLoader( GameData game, string dir, string ext ) : Resour
 			foreach ( var t in data.Tags ) if ( !combined.Tags.Any( x => x.Name == t.Name ) ) combined.Tags.Add( t );
 		}
 
+		if ( held is not null )
+		{
+			foreach ( var surface in held.Surfaces ) { combined.Surfaces.Add( surface ); partOf[surface] = "weapon"; }
+		}
+
 		Dictionary<string, string> Skin( string part, string skin ) => SkinFile.Parse( game.Fs.ReadText( $"{dir}/{part}_{skin}.skin" ) );
 		Func<ModelSurface, Material> ForSkin( string skin )
 		{
 			var maps = parts.ToDictionary( p => p.Item1, p => Skin( p.Item1, skin ) );
-			return s => ModelSkins.Material( game, s, maps[partOf[s]] );
+			return s => ModelSkins.Material( game, s, maps.GetValueOrDefault( partOf[s] ) ?? [] );
 		}
 
 		var groups = skinNames.Where( s => s != "default" ).Select( s => (s, ForSkin( s )) ).ToList();

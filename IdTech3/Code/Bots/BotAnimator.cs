@@ -13,7 +13,7 @@ public sealed class BotAnimator : Component
 	/// <summary>For example "models/players/sarge".</summary>
 	[Property] public string Folder { get; set; }
 
-	static readonly Dictionary<(string, int, int), Model> Frames = new();
+	static readonly Dictionary<(string, int, int, string), Model> Frames = new();
 
 	PlayerAnimations _anims;
 	ModelRenderer _renderer;
@@ -22,6 +22,21 @@ public sealed class BotAnimator : Component
 	TimeUntil _attackDone;
 
 	public void Attack() => _attackDone = 0.2f;
+
+	/// <summary>The weapon model in its hands.</summary>
+	public string Held { get; set; }
+
+	TimeSince _died;
+	int _death = -1;
+
+	/// <summary>Play one of the three death animations and stay down.</summary>
+	public void Die()
+	{
+		_death = Sandbox.Game.Random.Int( 0, 2 ) * 2;
+		_died = 0;
+	}
+
+	public void Revive() => _death = -1;
 
 	protected override void OnStart()
 	{
@@ -40,13 +55,29 @@ public sealed class BotAnimator : Component
 		_last = WorldPosition;
 		_time += Time.Delta;
 
-		int legs = Frame( moving ? PlayerAnimations.LegsRun : PlayerAnimations.LegsIdle );
-		int torso = Frame( _attackDone ? PlayerAnimations.TorsoStand : PlayerAnimations.TorsoAttack );
+		int legs, torso;
+		if ( _death >= 0 )
+		{
+			var fall = _anims.Anims[_death];
+			legs = torso = fall.First + Math.Min( fall.Count - 1, (int)(_died * Math.Max( 1, fall.Fps )) );
+		}
+		else
+		{
+			legs = Frame( moving ? PlayerAnimations.LegsRun : PlayerAnimations.LegsIdle );
+			torso = Frame( _attackDone ? PlayerAnimations.TorsoStand : PlayerAnimations.TorsoAttack );
+		}
 
-		var key = ($"{Game}/{Folder}", legs, torso);
+		var held = _death >= 0 ? null : Held;
+		var key = ($"{Game}/{Folder}", legs, torso, held);
 		if ( !Frames.TryGetValue( key, out var model ) || !model.IsValid() )
-			Frames[key] = model = PlayerModelLoader.Build( game, Folder, ".md3", legs, torso, $"{Game}/{Folder}/f{legs}_{torso}.vmdl" );
-		if ( model is not null && _renderer.Model != model ) _renderer.Model = model;
+			Frames[key] = model = PlayerModelLoader.Build( game, Folder, ".md3", legs, torso, $"{Game}/{Folder}/f{legs}_{torso}_{(held is null ? "" : PathUtil.StripExtension( PathUtil.FileName( held ) ))}.vmdl", held );
+		if ( model is not null && _renderer.Model != model )
+		{
+			// the new frame has its own materials: keep the skin choice
+			var skin = _renderer.MaterialGroup;
+			_renderer.Model = model;
+			_renderer.MaterialGroup = skin;
+		}
 	}
 
 	int Frame( int index )
