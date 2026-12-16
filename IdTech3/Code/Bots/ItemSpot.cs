@@ -46,15 +46,23 @@ public sealed class ItemSpot : Component
 		if ( !_taken ) GiveToPlayers();
 	}
 
-	/// <summary>Players take weapons and ammunition; their health belongs to the game they are playing.</summary>
+	/// <summary>Players take weapons, ammunition, health and armour.</summary>
 	void GiveToPlayers()
 	{
-		if ( ClassName is null || !(ClassName.StartsWith( "weapon_" ) || ClassName.StartsWith( "ammo_" )) ) return;
+		if ( ClassName is null ) return;
+		bool gear = ClassName.StartsWith( "weapon_" ) || ClassName.StartsWith( "ammo_" );
+		if ( !gear && !ClassName.StartsWith( "item_health" ) && !ClassName.StartsWith( "item_armor" ) ) return;
 
 		foreach ( var player in Scene.GetAllComponents<PlayerController>() )
 		{
 			var offset = player.WorldPosition + Vector3.Up * 24 - WorldPosition;
 			if ( player.IsProxy || offset.WithZ( 0 ).LengthSquared > 36 * 36 || MathF.Abs( offset.z ) > 56 ) continue;
+			if ( !gear )
+			{
+				if ( !Heal( player.GameObject ) ) continue;
+				Take();
+				return;
+			}
 			if ( player.GetComponent<BaseInventoryComponent>() is not { } inventory ) continue;
 
 			if ( Arsenal.All.FirstOrDefault( w => w.AmmoClass == ClassName ) is { } boxed )
@@ -74,5 +82,39 @@ public sealed class ItemSpot : Component
 			Take();
 			return;
 		}
+	}
+
+	/// <summary>
+	/// The host game's player keeps its own Health and Armour, found by name. Small and mega health
+	/// and shards go to double the usual limit, as in Quake III.
+	/// </summary>
+	bool Heal( GameObject player )
+	{
+		var armour = ClassName.StartsWith( "item_armor" );
+		var (amount, over) = ClassName switch
+		{
+			"item_health_small" => (5f, true),
+			"item_health" => (25f, false),
+			"item_health_large" => (50f, false),
+			"item_health_mega" => (100f, true),
+			"item_armor_shard" => (5f, true),
+			"item_armor_body" => (100f, true),
+			_ => (50f, true)
+		};
+
+		foreach ( var component in player.Components.GetAll( FindMode.EverythingInSelfAndAncestors ) )
+		{
+			var type = TypeLibrary.GetType( component.GetType() );
+			var value = type?.GetProperty( armour ? "Armour" : "Health" );
+			var max = type?.GetProperty( armour ? "MaxArmour" : "MaxHealth" );
+			if ( value?.PropertyType != typeof( float ) || max?.PropertyType != typeof( float ) ) continue;
+
+			var now = (float)value.GetValue( component );
+			var limit = (float)max.GetValue( component ) * (over ? 2 : 1);
+			if ( now >= limit ) return false;
+			value.SetValue( component, MathF.Min( limit, now + amount ) );
+			return true;
+		}
+		return false;
 	}
 }
