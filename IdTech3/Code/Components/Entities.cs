@@ -74,23 +74,33 @@ public sealed class Liquid : Component, Component.ITriggerListener
 	[Property] public LiquidType Type { get; set; }
 
 	readonly HashSet<PlayerController> _inside = [];
+	readonly HashSet<Bot> _bots = [];
 	TimeSince _damage;
 
 	void ITriggerListener.OnTriggerEnter( Collider other )
 	{
+		if ( other.GameObject.Components.GetInAncestorsOrSelf<Bot>() is { } bot ) _bots.Add( bot );
 		if ( Id3Entity.PlayerOf( other ) is { } pc ) _inside.Add( pc );
 	}
 
 	void ITriggerListener.OnTriggerExit( Collider other )
 	{
+		if ( other.GameObject.Components.GetInAncestorsOrSelf<Bot>() is { } bot ) _bots.Remove( bot );
 		if ( Id3Entity.PlayerOf( other ) is { } pc ) _inside.Remove( pc );
 	}
 
 	protected override void OnFixedUpdate()
 	{
 		_inside.RemoveWhere( x => !x.IsValid() );
+		_bots.RemoveWhere( x => !x.IsValid() );
 		bool hurt = _damage > 1f;
 		if ( hurt ) _damage = 0;
+
+		if ( hurt && Type != LiquidType.Water )
+		{
+			foreach ( var bot in _bots.Where( b => b.Alive ).ToArray() )
+				((IDamageable)bot).OnDamage( new DamageInfo( Type == LiquidType.Lava ? 30f : 10f, GameObject, GameObject ) );
+		}
 
 		foreach ( var pc in _inside )
 		{
