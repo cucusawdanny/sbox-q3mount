@@ -43,6 +43,29 @@ public sealed class Bot : Component, Component.IDamageable
 	/// <summary>Frags this bot has scored.</summary>
 	[Property] public int Score { get; set; }
 
+	/// <summary>Pick items to walk to when it has nothing else to do.</summary>
+	[Property] public bool Roam { get; set; } = true;
+
+	/// <summary>Shoot whatever it can see.</summary>
+	[Property] public bool Aggressive { get; set; } = true;
+
+	/// <summary>True while it still has a route to walk.</summary>
+	public bool Travelling => _steps is not null;
+
+	/// <summary>Walk to a place (feet or item position). Returns the expected seconds, or null if there is no route.</summary>
+	public float? GoTo( Vector3 target )
+	{
+		_planner ??= CreatePlanner();
+		Settle();
+		if ( _planner?.RouteTo( Origin, target + Vector3.Up * OriginHeight ) is not { } path ) return null;
+		_steps = path.Steps;
+		_goal = -1;
+		_step = 0;
+		_progress = 0;
+		_from = Origin;
+		return path.Seconds;
+	}
+
 	BotPlanner _planner;
 	Component _enemy;
 	TimeUntil _nextShot, _nextLook, _respawn;
@@ -143,28 +166,34 @@ public sealed class Bot : Component, Component.IDamageable
 
 		if ( _steps is null )
 		{
-			if ( !_think ) return;
+			if ( Aggressive ) Fight();
+			if ( !Roam || !_think ) return;
 			_think = 1;
 			Plan();
 			return;
 		}
 
 		Move( Time.Delta );
-		Fight();
+		if ( Aggressive ) Fight();
 	}
 
 	void Plan()
 	{
 		_planner ??= CreatePlanner();
 
-		// spawned in the air: stand on whatever is below first
-		var floor = Scene.Trace.Ray( Origin, Origin + Vector3.Down * 4096 ).IgnoreGameObjectHierarchy( GameObject ).Run();
-		if ( floor.Hit && !floor.StartedSolid ) Origin = floor.HitPosition + Vector3.Up * OriginHeight;
+		Settle();
 		if ( _planner?.Choose( Origin, Time.Now ) is not { } choice ) return;
 		(_goal, _steps) = choice;
 		_step = 0;
 		_progress = 0;
 		_from = Origin;
+	}
+
+	/// <summary>Spawned in the air: stand on whatever is below first.</summary>
+	void Settle()
+	{
+		var floor = Scene.Trace.Ray( Origin, Origin + Vector3.Down * 4096 ).IgnoreGameObjectHierarchy( GameObject ).Run();
+		if ( floor.Hit && !floor.StartedSolid ) Origin = floor.HitPosition + Vector3.Up * OriginHeight;
 	}
 
 	BotPlanner CreatePlanner()
@@ -184,51 +213,58 @@ public sealed class Bot : Component, Component.IDamageable
 		return new BotPlanner( aas, goals, weights, items );
 	}
 
+	/// <summary>Walk the route for this long, spilling into the following steps.</summary>
 	void Move( float delta )
 	{
-		var step = _steps[_step];
-		var span = step.To - _from;
-		float length = span.Length;
-		bool airborne = step.Travel is AasTravel.Jump or AasTravel.JumpPad or AasTravel.WalkOffLedge
-			or AasTravel.BarrierJump or AasTravel.WaterJump;
-
-		float duration = step.Travel switch
+		while ( _steps is not null && delta >= 0 )
 		{
-			AasTravel.Teleport => 0,
-			_ when airborne => MathF.Max( 0.3f, step.Time / 100f ),
-			_ => length / Speed
-		};
+			var step = _steps[_step];
+			var span = step.To - _from;
+			bool airborne = step.Travel is AasTravel.Jump or AasTravel.JumpPad or AasTravel.WalkOffLedge
+				or AasTravel.BarrierJump or AasTravel.WaterJump;
 
-		_progress = duration <= 0 ? 1 : MathF.Min( 1, _progress + delta / duration );
+			float duration = step.Travel switch
+			{
+				AasTravel.Teleport => 0,
+				_ when airborne => MathF.Max( 0.3f, step.Time / 100f ),
+				_ => span.Length / Speed
+			};
 
-		var position = _from + span * _progress;
-		if ( airborne )
-		{
-			float apex = step.Travel == AasTravel.JumpPad ? 96 : step.Travel == AasTravel.WalkOffLedge ? 0 : 40;
-			position += Vector3.Up * (apex * 4 * _progress * (1 - _progress));
+			float needed = (1 - _progress) * duration;
+			var heading = span.WithZ( 0 );
+			if ( heading.LengthSquared > 1 ) WorldRotation = Rotation.LookAt( heading.Normal );
+
+			if ( delta < needed )
+			{
+				_progress += delta / duration;
+				var position = _from + span * _progress;
+				if ( airborne )
+				{
+					float apex = step.Travel == AasTravel.JumpPad ? 96 : step.Travel == AasTravel.WalkOffLedge ? 0 : 40;
+					position += Vector3.Up * (apex * 4 * _progress * (1 - _progress));
+				}
+				else if ( step.Travel is AasTravel.Walk or AasTravel.Crouch )
+				{
+					// stay on stairs and slopes between the route's points
+					var ground = Scene.Trace.Ray( position + Vector3.Up * 20, position - Vector3.Up * 64 )
+						.IgnoreGameObjectHierarchy( GameObject ).Run();
+					if ( ground.Hit && !ground.StartedSolid ) position.z = ground.HitPosition.z + OriginHeight;
+				}
+				Origin = position;
+				return;
+			}
+
+			delta -= needed;
+			Origin = step.To;
+			if ( step.Travel == AasTravel.Teleport ) Transform.ClearInterpolation();
+			_from = step.To;
+			_progress = 0;
+			if ( ++_step < _steps.Count ) continue;
+
+			if ( _goal >= 0 ) _planner.Take( _goal, Time.Now );
+			_steps = null;
+			_think = 0;
 		}
-		else if ( step.Travel is AasTravel.Walk or AasTravel.Crouch )
-		{
-			// stay on stairs and slopes between the route's points
-			var ground = Scene.Trace.Ray( position + Vector3.Up * 20, position - Vector3.Up * 64 )
-				.IgnoreGameObjectHierarchy( GameObject ).Run();
-			if ( ground.Hit && !ground.StartedSolid ) position.z = ground.HitPosition.z + OriginHeight;
-		}
-		Origin = position;
-
-		var heading = span.WithZ( 0 );
-		if ( heading.LengthSquared > 1 ) WorldRotation = Rotation.LookAt( heading.Normal );
-
-		if ( _progress < 1 ) return;
-		Origin = step.To;
-		if ( step.Travel == AasTravel.Teleport ) Transform.ClearInterpolation();
-		_from = step.To;
-		_progress = 0;
-		if ( ++_step < _steps.Count ) return;
-
-		_planner.Take( _goal, Time.Now );
-		_steps = null;
-		_think = 0;
 	}
 }
 

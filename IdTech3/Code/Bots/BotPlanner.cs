@@ -42,16 +42,22 @@ public sealed class BotPlanner
 	}
 
 	/// <summary>
-	/// Items rest lower than a player's origin, so look upwards for the first navigable point.
+	/// Items rest below a player's origin and spawn points hang above it, so look both ways for the
+	/// nearest point in an area that leads somewhere.
 	/// </summary>
 	static Vector3 StandingPoint( AasFile aas, Vector3 item )
 	{
-		for ( int up = 0; up <= 64; up += 4 )
+		Vector3? any = null;
+		for ( int step = 0; step <= 32; step++ )
 		{
-			var point = item + Vector3.Up * up;
-			if ( aas.AreaAt( point ) != 0 ) return point;
+			// 0, +4, -4, +8, -8 ... 64 either way
+			var point = item + Vector3.Up * ((step + 1) / 2 * (step % 2 == 1 ? 4 : -4));
+			int area = aas.AreaAt( point );
+			if ( area == 0 ) continue;
+			if ( aas.Areas[area].ReachCount > 0 ) return point;
+			any ??= point;
 		}
-		return item;
+		return any ?? item;
 	}
 
 	int Have( int slot ) => _inventory.GetValueOrDefault( slot );
@@ -64,17 +70,9 @@ public sealed class BotPlanner
 	{
 		origin = StandingPoint( _aas, origin );
 
-		// some spots lead nowhere in the navigation data: walk over to the closest area that does
-		Vector3? entry = null;
-		int area = _aas.AreaAt( origin );
-		if ( area == 0 || _aas.Areas[area].ReachCount == 0 )
-		{
-			var near = _aas.Areas.Where( a => a.ReachCount > 0 && (a.Center - origin).Length < 384 )
-				.OrderBy( a => (a.Center - origin).LengthSquared ).Select( a => (Vector3?)a.Center ).FirstOrDefault();
-			if ( near is null ) return null;
-			entry = near;
-			origin = near.Value;
-		}
+		if ( Entry( origin ) is not { } start ) return null;
+		Vector3? entry = start == origin ? null : start;
+		origin = start;
 
 		// rank by straight-line distance first, then route only to the best few
 		var ranked = Enumerable.Range( 0, _goals.Count )
@@ -88,22 +86,9 @@ public sealed class BotPlanner
 		float bestScore = 0;
 		foreach ( var (index, appeal) in ranked )
 		{
-			var route = AasRoute.Find( _aas, origin, _stand[index] );
-			if ( route is null ) continue;
-
-			var steps = new List<BotStep>();
-			if ( entry is { } first ) steps.Add( new BotStep( AasTravel.Walk, first, 0 ) );
-			var at = origin;
-			float seconds = 0;
-			foreach ( var r in route )
-			{
-				seconds += (r.Start - at).Length / 320 + r.Time / 100f;
-				steps.Add( new BotStep( AasTravel.Walk, r.Start, 0 ) );
-				steps.Add( new BotStep( r.Travel, r.End, r.Time ) );
-				at = r.End;
-			}
-			seconds += (_stand[index] - at).Length / 320;
-			steps.Add( new BotStep( AasTravel.Walk, _stand[index], 0 ) );
+			if ( Path( origin, _stand[index] ) is not { } path ) continue;
+			var (steps, seconds) = path;
+			if ( entry is { } first ) steps.Insert( 0, new BotStep( AasTravel.Walk, first, 0 ) );
 
 			float score = appeal / (1 + seconds / HalfAppeal);
 			if ( score <= bestScore ) continue;
@@ -111,6 +96,50 @@ public sealed class BotPlanner
 			best = (index, steps);
 		}
 		return best;
+	}
+
+	/// <summary>The steps from one navigable point to another and the seconds they take, or null.</summary>
+	(List<BotStep> Steps, float Seconds)? Path( Vector3 origin, Vector3 to )
+	{
+		var route = AasRoute.Find( _aas, origin, to );
+		if ( route is null ) return null;
+
+		var steps = new List<BotStep>();
+		var at = origin;
+		float seconds = 0;
+		foreach ( var r in route )
+		{
+			seconds += (r.Start - at).Length / 320 + r.Time / 100f;
+			steps.Add( new BotStep( AasTravel.Walk, r.Start, 0 ) );
+			steps.Add( new BotStep( r.Travel, r.End, r.Time ) );
+			at = r.End;
+		}
+		seconds += (to - at).Length / 320;
+		steps.Add( new BotStep( AasTravel.Walk, to, 0 ) );
+		return (steps, seconds);
+	}
+
+	/// <summary>
+	/// Where a route can begin. Some spots lead nowhere in the navigation data: walk over to the
+	/// closest area that does.
+	/// </summary>
+	Vector3? Entry( Vector3 origin )
+	{
+		int area = _aas.AreaAt( origin );
+		if ( area != 0 && _aas.Areas[area].ReachCount > 0 ) return origin;
+		return _aas.Areas.Where( a => a.ReachCount > 0 && (a.Center - origin).Length < 384 )
+			.OrderBy( a => (a.Center - origin).LengthSquared ).Select( a => (Vector3?)a.Center ).FirstOrDefault();
+	}
+
+	/// <summary>A route to any place on the map (an item, a flag, a team mate).</summary>
+	public (List<BotStep> Steps, float Seconds)? RouteTo( Vector3 origin, Vector3 to )
+	{
+		origin = StandingPoint( _aas, origin );
+		if ( Entry( origin ) is not { } start ) return null;
+		to = StandingPoint( _aas, to );
+		if ( Path( start, to ) is not { } path ) return null;
+		if ( start != origin ) path.Steps.Insert( 0, new BotStep( AasTravel.Walk, start, 0 ) );
+		return path;
 	}
 
 	/// <summary>Leave a spot alone for a while, e.g. one the bot failed to reach.</summary>
