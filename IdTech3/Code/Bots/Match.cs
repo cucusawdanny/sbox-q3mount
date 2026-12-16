@@ -82,6 +82,7 @@ public sealed partial class Q3Match : Component
 		{
 			victim.Score--;
 			Say( $"{victim.DisplayName} died" );
+			victim.Chat( "death_suicide", victim.DisplayName );
 		}
 		else
 		{
@@ -90,8 +91,10 @@ public sealed partial class Q3Match : Component
 			if ( weapon == Arsenal.Gauntlet.Name ) killer.Reward( "humiliation" );
 			if ( Mode == Q3Mode.TeamDeathmatch ) Point( killer.Team, 1 );
 			Say( $"{killer.DisplayName} fragged {victim.DisplayName}" + (weapon is null ? "" : $" ({weapon})") );
-			killer.Chat( "kill_insult", victim.DisplayName );
-			victim.Chat( "death_insult", killer.DisplayName );
+			// the chat files have their own lines for a gauntlet, rail or BFG frag
+			var by = weapon == Arsenal.Gauntlet.Name ? "gauntlet" : weapon == "Railgun" ? "rail" : weapon == "BFG10K" ? "bfg" : null;
+			killer.Chat( by is "gauntlet" or "rail" ? $"kill_{by}" : "kill_insult", victim.DisplayName );
+			victim.Chat( by is null ? "death_insult" : $"death_{by}", killer.DisplayName );
 		}
 
 		foreach ( var flag in Flags.Where( f => f.Carrier == victim ) )
@@ -122,6 +125,11 @@ public sealed partial class Q3Match : Component
 		Winner = who;
 		_restart = Restart;
 		Say( $"{who} wins the match" );
+		foreach ( var bot in Scene.GetAllComponents<Bot>() )
+		{
+			bool won = who == bot.DisplayName || (Teams && who.StartsWith( Name( bot.Team ), StringComparison.OrdinalIgnoreCase ));
+			bot.Chat( won ? "level_end_victory" : "level_end_lose", who );
+		}
 	}
 
 	protected override void OnFixedUpdate()
