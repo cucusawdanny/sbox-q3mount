@@ -50,7 +50,8 @@ sealed class BotPrefab( GameData game, string name, string model, string script 
 
 			// the model's origin is the player origin, above the feet
 			var visual = new GameObject( go, true, "Model" ) { LocalPosition = Vector3.Up * Bot.OriginHeight };
-			var renderer = visual.AddComponent<SkinnedModelRenderer>();
+			// the model is swapped per animation frame (BotAnimator); the skinned renderer draws nothing for it
+			var renderer = visual.AddComponent<ModelRenderer>();
 			renderer.Model = Model.Load( path );
 			if ( parts.Length > 1 && parts[1] != "default" ) renderer.MaterialGroup = parts[1];
 
@@ -59,6 +60,10 @@ sealed class BotPrefab( GameData game, string name, string model, string script 
 			capsule.Radius = 15;
 			capsule.Start = Vector3.Up * 15;
 			capsule.End = Vector3.Up * 41;
+
+			var animator = go.AddComponent<BotAnimator>();
+			animator.Game = game.Key;
+			animator.Folder = folder;
 
 			var bot = go.AddComponent<Bot>();
 			bot.Game = game.Key;

@@ -78,6 +78,15 @@ public sealed class GameData
 
 	public byte[] Read( string path ) => Fs.Read( path );
 
+	/// <summary>A positional sound event for a file of this game, or null.</summary>
+	public SoundEvent PositionalSound( string path )
+	{
+		if ( !Fs.Exists( path ) || SoundFile.Load( FileResourcePath( path, ".vsnd" ) ) is not { } file ) return null;
+		var sound = new SoundEvent { Sounds = [file], Volume = 0.6f, DistanceAttenuation = true, Distance = 2000f };
+		sound.EmbeddedResource = new Sandbox.Resources.EmbeddedResource { ResourceCompiler = "embed" };
+		return sound;
+	}
+
 	/// <summary>
 	/// Resolve an image reference the way the renderer does: try the exact name, then each of the
 	/// game's image extensions (a ".tga" reference may really be a ".jpg").

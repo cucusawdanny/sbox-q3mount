@@ -680,6 +680,8 @@ public sealed class PlayerAnimations
 
 	public const int TorsoStand = 11;
 	public const int LegsIdle = 22;
+	public const int LegsRun = 15;
+	public const int TorsoAttack = 7;
 	public const int TorsoGesture = 6;
 	public const int LegsWalkCrouch = 13;
 

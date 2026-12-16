@@ -228,8 +228,12 @@ sealed class PlayerModelLoader( GameData game, string dir, string ext ) : Resour
 	protected override object Load()
 	{
 		var anims = PlayerAnimations.Parse( game.Fs.ReadText( $"{dir}/animation.cfg" ) );
-		int legsFrame = anims.FrameOf( PlayerAnimations.LegsIdle );
-		int torsoFrame = anims.FrameOf( PlayerAnimations.TorsoStand );
+		return Build( game, dir, ext, anims.FrameOf( PlayerAnimations.LegsIdle ), anims.FrameOf( PlayerAnimations.TorsoStand ), Path );
+	}
+
+	/// <summary>The assembled player with its legs and torso at the given animation frames.</summary>
+	public static Model Build( GameData game, string dir, string ext, int legsFrame, int torsoFrame, string path )
+	{
 
 		var lower = ModelReader.Load( game.Read( $"{dir}/lower{ext}" ), "lower", legsFrame );
 		var upper = ModelReader.Load( game.Read( $"{dir}/upper{ext}" ), "upper", torsoFrame );
@@ -265,7 +269,7 @@ sealed class PlayerModelLoader( GameData game, string dir, string ext ) : Resour
 		}
 
 		var groups = skinNames.Where( s => s != "default" ).Select( s => (s, ForSkin( s )) ).ToList();
-		return ModelBuild.Build( Path, combined, ForSkin( "default" ), groups );
+		return ModelBuild.Build( path, combined, ForSkin( "default" ), groups );
 	}
 }
 

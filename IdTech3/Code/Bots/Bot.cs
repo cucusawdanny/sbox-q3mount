@@ -36,7 +36,18 @@ public sealed class Bot : Component, Component.IDamageable
 	[Property] public string Script { get; set; }
 	[Property] public float Health { get; set; } = 125;
 
+	// Quake 3 machinegun: 7 damage, ten shots a second, spread 200 over a range of 8192
+	const float ShotDamage = 7, ShotInterval = 0.1f, ShotSpread = 200f / 8192f, SightRange = 1500;
+	const float RespawnDelay = 3;
+
+	/// <summary>Frags this bot has scored.</summary>
+	[Property] public int Score { get; set; }
+
 	BotPlanner _planner;
+	Component _enemy;
+	TimeUntil _nextShot, _nextLook, _respawn;
+	bool _dead;
+	SoundEvent _shot;
 	List<BotStep> _steps;
 	int _step, _goal;
 	Vector3 _from;
@@ -51,14 +62,84 @@ public sealed class Bot : Component, Component.IDamageable
 
 	void IDamageable.OnDamage( in DamageInfo damage )
 	{
-		if ( IsProxy ) return;
+		if ( IsProxy || _dead ) return;
 		Health -= damage.Damage;
-		if ( Health <= 0 ) GameObject.Destroy();
+		if ( Health > 0 ) return;
+
+		if ( damage.Attacker?.GetComponent<Bot>() is { } killer && killer != this ) killer.Score++;
+		_dead = true;
+		_respawn = RespawnDelay;
+		_enemy = null;
+		_steps = null;
+		SetShown( false );
+	}
+
+	void SetShown( bool shown )
+	{
+		foreach ( var child in GameObject.Children )
+			child.Enabled = shown;
+	}
+
+	void Respawn()
+	{
+		var spawns = Scene.GetAllComponents<SpawnPoint>().ToArray();
+		if ( spawns.Length > 0 ) WorldPosition = Sandbox.Game.Random.FromArray( spawns ).WorldPosition;
+		Transform.ClearInterpolation();
+		Health = 125;
+		_dead = false;
+		_planner = null;
+		SetShown( true );
+	}
+
+	/// <summary>The closest living bot or player in plain view.</summary>
+	Component FindEnemy()
+	{
+		var eye = Origin + Vector3.Up * 26;
+		return Scene.GetAllComponents<Bot>().Where( b => b != this && !b._dead ).Cast<Component>()
+			.Concat( Scene.GetAllComponents<PlayerController>() )
+			.Where( c => (c.WorldPosition - WorldPosition).Length < SightRange )
+			.OrderBy( c => (c.WorldPosition - WorldPosition).LengthSquared )
+			.FirstOrDefault( c =>
+			{
+				var tr = Scene.Trace.Ray( eye, c.WorldPosition + Vector3.Up * 40 ).IgnoreGameObjectHierarchy( GameObject ).Run();
+				return !tr.Hit || (tr.GameObject.IsValid() && tr.GameObject.Root == c.GameObject.Root);
+			} );
+	}
+
+	void Fight()
+	{
+		if ( _nextLook )
+		{
+			_nextLook = 0.3f;
+			_enemy = FindEnemy();
+		}
+		if ( !_enemy.IsValid() || _enemy is Bot { _dead: true } ) return;
+
+		var eye = Origin + Vector3.Up * 26;
+		var aim = (_enemy.WorldPosition + Vector3.Up * 36 - eye).Normal;
+		WorldRotation = Rotation.LookAt( aim.WithZ( 0 ).Normal );
+		if ( !_nextShot ) return;
+		_nextShot = ShotInterval;
+
+		var direction = (aim + Vector3.Random * ShotSpread * 3).Normal;
+		var hit = Scene.Trace.Ray( eye, eye + direction * 8192 ).IgnoreGameObjectHierarchy( GameObject ).Run();
+		GetComponent<BotAnimator>()?.Attack();
+		_shot ??= GameData.Find( Game )?.PositionalSound( "sound/weapons/machinegun/machgf1b.wav" );
+		if ( _shot is not null ) Sandbox.Sound.Play( _shot, eye );
+
+		var victim = hit.GameObject?.Components.GetInAncestorsOrSelf<IDamageable>();
+		victim?.OnDamage( new DamageInfo( ShotDamage, GameObject, GameObject ) );
 	}
 
 	protected override void OnFixedUpdate()
 	{
 		if ( IsProxy ) return;
+
+		if ( _dead )
+		{
+			if ( _respawn ) Respawn();
+			return;
+		}
 
 		if ( _steps is null )
 		{
@@ -69,6 +150,7 @@ public sealed class Bot : Component, Component.IDamageable
 		}
 
 		Move( Time.Delta );
+		Fight();
 	}
 
 	void Plan()
