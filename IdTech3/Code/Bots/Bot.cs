@@ -560,7 +560,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 			Velocity = Vector3.Zero;
 			Collect();
 			if ( Aggressive ) Fight();
-			if ( !Roam || Dodging || !_think ) return;
+			if ( !Roam || Dodging || _staying || !_think ) return;
 			_think = 1;
 			Plan();
 			// nowhere to go from here for a while (a ledge with no way off): start again, as the game's bots do
@@ -602,8 +602,9 @@ public sealed partial class Bot : Component, Component.IDamageable
 	/// <summary>Capture the flag: what matters more than the next item.</summary>
 	void Objective()
 	{
-		if ( Match.Mode != Q3Mode.CaptureTheFlag || !_objective ) return;
+		if ( !_objective ) return;
 		_objective = 2;
+		if ( FollowOrder() || Match.Mode != Q3Mode.CaptureTheFlag ) return;
 
 		var enemy = Match.FlagOf( Team == Q3Match.Red ? Q3Match.Blue : Q3Match.Red );
 		var own = Match.FlagOf( Team );
@@ -611,7 +612,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 
 		// every third team mate stays to guard unless there is a flag to chase
 		var mates = Scene.GetAllComponents<Bot>().Where( b => b.Team == Team ).OrderBy( b => b.GameObject.Id ).ToList();
-		bool guard = mates.IndexOf( this ) % 3 == 2;
+		bool guard = Order == Q3Order.Free && mates.IndexOf( this ) % 3 == 2;
 
 		Vector3? to = enemy.Carrier == this ? own.Home.WorldPosition
 			: !own.AtHome ? own.Position
@@ -619,6 +620,62 @@ public sealed partial class Bot : Component, Component.IDamageable
 			: enemy.Carrier.IsValid() ? enemy.Carrier.WorldPosition
 			: enemy.Position;
 		if ( to is { } target && (target - Origin).Length > 40 ) GoTo( target );
+	}
+
+	bool _staying;
+	GameObject _leader;
+	Vector3 _post, _orderTarget;
+
+	public Q3Order Order { get; private set; }
+
+	/// <summary>Take an order from a player.</summary>
+	public void Obey( Q3Order order, GameObject from )
+	{
+		Order = order;
+		_leader = from;
+		_post = Origin;
+		_staying = false;
+		_objective = 0;
+		Stop();
+		if ( Order != Q3Order.Free ) Match.Say( $"{DisplayName}: {order switch { Q3Order.Follow => "Right behind you.", Q3Order.Defend => "Holding here.", _ => "Going in." }}" );
+	}
+
+	/// <summary>True while an order decides where to go.</summary>
+	bool FollowOrder()
+	{
+		_staying = false;
+		Vector3? to = null;
+		var flags = Match.Mode == Q3Mode.CaptureTheFlag;
+		switch ( Order )
+		{
+			case Q3Order.Follow when _leader.IsValid():
+				to = _leader.WorldPosition + Vector3.Up * OriginHeight;
+				break;
+			case Q3Order.Defend:
+				to = flags && Match.FlagOf( Team ) is { } own ? own.Position : _post;
+				break;
+			case Q3Order.Attack when !flags:
+				to = Scene.GetAllComponents<Bot>().Where( b => b != this && b.Alive && !(Match.Teams && b.Team == Team) )
+					.OrderBy( b => (b.WorldPosition - WorldPosition).LengthSquared ).FirstOrDefault()?.WorldPosition + Vector3.Up * OriginHeight;
+				break;
+			default:
+				return false;
+		}
+		if ( to is not { } target ) return false;
+
+		// close enough: wait here, and look for items again once the order changes
+		if ( (target - Origin).Length < 128 )
+		{
+			Stop();
+			_staying = true;
+		}
+		// replanning on the way makes it double back, so only when the target has moved
+		else if ( !Travelling || (target - _orderTarget).Length > 96 )
+		{
+			_orderTarget = target;
+			GoTo( target );
+		}
+		return true;
 	}
 
 	/// <summary>Say a line of this kind from the bot's chat file.</summary>

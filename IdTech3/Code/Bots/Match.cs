@@ -7,7 +7,7 @@ public enum Q3Mode { Deathmatch, TeamDeathmatch, CaptureTheFlag }
 /// Appears by itself when the first bot needs it; change <see cref="Mode"/> to play teams.
 /// </summary>
 [Title( "idTech3 Match" ), Category( "idTech3" ), Icon( "emoji_events" )]
-public sealed class Q3Match : Component
+public sealed partial class Q3Match : Component
 {
 	public const int Red = 1, Blue = 2;
 	const float FlagReturn = 30, Restart = 10, FeedSeconds = 6;

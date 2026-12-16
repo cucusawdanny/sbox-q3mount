@@ -1,0 +1,62 @@
+namespace IdTech3;
+
+/// <summary>What a player has told a bot to do.</summary>
+public enum Q3Order { Free, Follow, Defend, Attack }
+
+/// <summary>
+/// Console commands for running a match on an idTech 3 map. On the match component because the engine
+/// registers a mount's components, not its static classes.
+/// </summary>
+public sealed partial class Q3Match
+{
+	static Scene Current => Sandbox.Game.ActiveScene;
+
+	static PlayerController LocalPlayer => Current?.GetAllComponents<PlayerController>().FirstOrDefault( p => !p.IsProxy );
+
+	/// <summary>q3_addbot sarge [skill 1-5]</summary>
+	[ConCmd( "q3_addbot" )]
+	public static void AddBot( string name, int skill = 3 )
+	{
+		if ( !Networking.IsHost || Current?.GetAllComponents<BotMap>().FirstOrDefault() is not { } map
+			|| GameData.Find( map.Game ) is not { } game ) return;
+
+		var prefab = GameObject.GetPrefab( $"mount://{game.Ident}/entities/npcs/{game.Dir}_{name.ToLowerInvariant()}.prefab" );
+		var spawns = Current.GetAllComponents<SpawnPoint>().ToArray();
+		if ( prefab is null || spawns.Length == 0 )
+		{
+			Log.Warning( $"q3_addbot: no character '{name}', or no spawn point" );
+			return;
+		}
+
+		var go = prefab.Clone( Sandbox.Game.Random.FromArray( spawns ).WorldPosition );
+		if ( go.GetComponent<Bot>() is { } bot ) bot.Skill = Math.Clamp( skill, 1, 5 );
+		go.NetworkSpawn();
+	}
+
+	/// <summary>q3_mode dm|tdm|ctf</summary>
+	[ConCmd( "q3_mode" )]
+	public static void SetMode( string mode )
+	{
+		if ( !Networking.IsHost || Current is null ) return;
+		var match = Q3Match.For( Current );
+		match.Mode = mode.ToLowerInvariant() switch
+		{
+			"tdm" => Q3Mode.TeamDeathmatch,
+			"ctf" => Q3Mode.CaptureTheFlag,
+			_ => Q3Mode.Deathmatch
+		};
+		foreach ( var bot in Current.GetAllComponents<Bot>() ) bot.Team = 0;
+	}
+
+	/// <summary>q3_order follow|defend|attack|free [red|blue]: all bots, or one team's.</summary>
+	[ConCmd( "q3_order" )]
+	public static void Order( string order, string team = "" )
+	{
+		if ( !Networking.IsHost || Current is null || !Enum.TryParse<Q3Order>( order, true, out var what ) ) return;
+		int only = team.ToLowerInvariant() switch { "red" => Q3Match.Red, "blue" => Q3Match.Blue, _ => 0 };
+		var player = LocalPlayer;
+
+		foreach ( var bot in Current.GetAllComponents<Bot>().Where( b => only == 0 || b.Team == only ) )
+			bot.Obey( what, player?.GameObject );
+	}
+}
