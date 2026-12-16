@@ -120,6 +120,7 @@ sealed partial class MapLoader
 			var spot = NewEntityObject( e );
 			spot.WorldPosition = Pos( e );
 			spot.AddComponent<ItemSpot>().ClassName = item;
+			ShowItem( spot, item );
 			// keep going: games whose items have their own model still draw it below
 		}
 
@@ -175,6 +176,30 @@ sealed partial class MapLoader
 		var renderer = go.AddComponent<ModelRenderer>();
 		renderer.Model = m;
 		return go;
+	}
+
+	Dictionary<string, string> _itemModels;
+
+	/// <summary>Quake 3 item entities carry no model: botfiles/items.c names one per class.</summary>
+	void ShowItem( GameObject spot, string className )
+	{
+		if ( _itemModels is null )
+		{
+			_itemModels = new( StringComparer.OrdinalIgnoreCase );
+			var items = BotFileReader.Load( _game.Fs.ReadText, "botfiles/items.c" );
+			foreach ( var info in items?.Infos ?? [] )
+			{
+				if ( info.Name is not null && info.Fields.TryGetValue( "model", out var path ) )
+					_itemModels[info.Name] = path;
+			}
+		}
+
+		if ( !_itemModels.TryGetValue( className, out var model ) || ModelResource( model ) is not { } resource ) return;
+		if ( Model.Load( resource ) is not { IsError: false } loaded ) return;
+
+		var visual = new GameObject( spot, true, "item" );
+		visual.AddComponent<ModelRenderer>().Model = loaded;
+		visual.AddComponent<ItemBob>();
 	}
 
 	// ------------------------------------------------------------------ sounds

@@ -149,3 +149,14 @@ public sealed class Bot : Component, Component.IDamageable
 		_think = 0;
 	}
 }
+
+/// <summary>Items turn and float, as they do in the game.</summary>
+[Title( "idTech3 Item Bob" ), Category( "idTech3" ), Icon( "autorenew" )]
+public sealed class ItemBob : Component
+{
+	protected override void OnUpdate()
+	{
+		LocalPosition = Vector3.Up * (4 + MathF.Sin( Time.Now * 3 ) * 4);
+		LocalRotation = Rotation.FromYaw( Time.Now * 90 % 360 );
+	}
+}
