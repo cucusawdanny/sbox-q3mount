@@ -474,6 +474,13 @@ public sealed class Bot : Component, Component.IDamageable
 	/// <summary>True while it still has a route to walk.</summary>
 	public bool Travelling => _steps is not null;
 
+	/// <summary>Drop the route it is on.</summary>
+	public void Stop()
+	{
+		_steps = null;
+		Velocity = Vector3.Zero;
+	}
+
 	/// <summary>Walk to a place (feet or item position). Returns the expected seconds, or null if there is no route.</summary>
 	public float? GoTo( Vector3 target )
 	{
