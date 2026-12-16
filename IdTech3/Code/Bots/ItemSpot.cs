@@ -8,8 +8,32 @@ public sealed class ItemSpot : Component
 
 	[Property] public string Game { get; set; }
 
+	/// <summary>Left by someone who died: taken once, and gone after a while.</summary>
+	[Property] public bool Dropped { get; set; }
+
 	TimeUntil _back;
+	TimeUntil _expires = 30;
 	bool _taken;
+
+	/// <summary>A weapon falls where its owner died. The gauntlet and machinegun everyone has are not left.</summary>
+	public static void Drop( string game, string className, Vector3 from )
+	{
+		if ( className is "weapon_gauntlet" or "weapon_machinegun" || GameData.Find( game ) is not { } data ) return;
+		var floor = Sandbox.Game.ActiveScene.Trace.Ray( from, from + Vector3.Down * 1024 ).WithoutTags( "npc", "player", "trigger" ).Run();
+		if ( !floor.Hit ) return;
+
+		var spot = new GameObject( true, $"dropped {className}" ) { Flags = GameObjectFlags.NotSaved };
+		spot.WorldPosition = floor.HitPosition + Vector3.Up * 16;
+		var marker = spot.AddComponent<ItemSpot>();
+		marker.ClassName = className;
+		marker.Game = game;
+		marker.Dropped = true;
+
+		var folder = Bot.WeaponFolder( className );
+		var visual = new GameObject( spot, true, "visual" );
+		visual.AddComponent<ModelRenderer>().Model = Model.Load( data.ResourcePath( $"models/weapons2/{folder}/{folder}.md3", ".vmdl" ) );
+		visual.AddComponent<ItemBob>();
+	}
 
 	public bool Available => !_taken;
 
@@ -26,6 +50,7 @@ public sealed class ItemSpot : Component
 	public void Take()
 	{
 		_taken = true;
+		if ( Dropped ) GameObject.Destroy();
 		_back = RespawnTime;
 		Show( false );
 	}
@@ -38,6 +63,11 @@ public sealed class ItemSpot : Component
 
 	protected override void OnFixedUpdate()
 	{
+		if ( Dropped && _expires )
+		{
+			GameObject.Destroy();
+			return;
+		}
 		if ( _taken && _back )
 		{
 			_taken = false;

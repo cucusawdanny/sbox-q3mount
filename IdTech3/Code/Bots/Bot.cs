@@ -124,6 +124,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	readonly Dictionary<string, TimeUntil> _powerups = new();
 	readonly Dictionary<string, SoundEvent> _sounds = new();
 	ItemSpot[] _spots;
+	TimeSince _spotsAge;
 	BotScript _character, _weaponWeights, _chat;
 	List<BotStep> _steps;
 	int _step, _goal;
@@ -231,7 +232,12 @@ public sealed partial class Bot : Component, Component.IDamageable
 	/// <summary>Pick up whatever it is standing on.</summary>
 	void Collect()
 	{
-		_spots ??= Scene.GetAllComponents<ItemSpot>().ToArray();
+		// weapons dropped by the dead appear as the match goes on
+		if ( _spots is null || _spotsAge > 0.5f )
+		{
+			_spots = Scene.GetAllComponents<ItemSpot>().ToArray();
+			_spotsAge = 0;
+		}
 		foreach ( var spot in _spots )
 		{
 			if ( !spot.IsValid() || !spot.Available ) continue;
@@ -291,6 +297,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		}
 
 		Match.Killed( this, damage.Attacker, damage.Attacker?.GetComponent<Bot>()?.WeaponName );
+		if ( _weapon is not null ) ItemSpot.Drop( Game, _weapon.Class, Origin );
 		_dead = true;
 		_respawn = RespawnDelay;
 		_enemy = null;
