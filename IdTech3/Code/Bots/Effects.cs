@@ -67,6 +67,24 @@ public static class Effects
 		line.CastShadows = false;
 	}
 
+	static readonly string[] GibParts = ["abdomen", "arm", "brain", "chest", "fist", "foot", "forearm", "intestine", "leg", "skull"];
+
+	/// <summary>A body blown to pieces.</summary>
+	public static void Gibs( string game, Vector3 at )
+	{
+		if ( GameData.Find( game ) is not { } data ) return;
+		foreach ( var part in GibParts )
+		{
+			var model = Model.Load( data.ResourcePath( $"models/gibs/{part}.md3", ".vmdl" ) );
+			if ( model is null || model.IsError ) continue;
+
+			var go = Make( "gib", at + Vector3.Random * 12, 6 );
+			go.AddComponent<ModelRenderer>().Model = model;
+			go.AddComponent<Q3Gib>().Velocity = Vector3.Random.WithZ( 0 ) * 220 + Vector3.Up * Sandbox.Game.Random.Float( 150, 420 );
+		}
+		if ( data.PositionalSound( "sound/player/gibsplt1.wav" ) is { } sound ) Sandbox.Sound.Play( sound, at );
+	}
+
 	/// <summary>The animation of a missile going off.</summary>
 	public static void Explosion( string game, Q3Weapon weapon, Vector3 at )
 	{
@@ -97,5 +115,28 @@ public static class Effects
 		sprite.Additive = true;
 		sprite.Lighting = false;
 		go.GetComponent<Q3Effect>().Frames = frames.Select( f => Sandbox.Sprite.FromTexture( f ) ).ToArray();
+	}
+}
+
+/// <summary>A piece thrown from a body: flies, falls and comes to rest.</summary>
+[Title( "idTech3 Gib" ), Category( "idTech3" ), Icon( "scatter_plot" )]
+public sealed class Q3Gib : Component
+{
+	public Vector3 Velocity { get; set; }
+
+	protected override void OnFixedUpdate()
+	{
+		if ( Velocity == Vector3.Zero ) return;
+		Velocity += Vector3.Down * 800 * Time.Delta;
+		var next = WorldPosition + Velocity * Time.Delta;
+		var hit = Scene.Trace.Ray( WorldPosition, next ).WithoutTags( "npc", "trigger", "missile", "player" ).Run();
+		if ( hit.Hit )
+		{
+			Velocity = Vector3.Reflect( Velocity, hit.Normal ) * 0.4f;
+			if ( Velocity.Length < 60 && hit.Normal.z > 0.7f ) Velocity = Vector3.Zero;
+			next = hit.HitPosition + hit.Normal * 2;
+		}
+		WorldPosition = next;
+		WorldRotation *= Rotation.From( 400 * Time.Delta, 250 * Time.Delta, 0 );
 	}
 }

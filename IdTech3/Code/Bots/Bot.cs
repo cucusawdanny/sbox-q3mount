@@ -256,9 +256,19 @@ public sealed partial class Bot : Component, Component.IDamageable
 		set => WorldPosition = value - Vector3.Up * OriginHeight;
 	}
 
+	/// <summary>Below this a body bursts, as in the game.</summary>
+	const float GibHealth = -40;
+
 	void IDamageable.OnDamage( in DamageInfo damage )
 	{
-		if ( IsProxy || _dead ) return;
+		if ( IsProxy ) return;
+		if ( _dead )
+		{
+			// a corpse can still be blown apart
+			Health -= damage.Damage;
+			if ( Health <= GibHealth ) Gib();
+			return;
+		}
 
 		// team mates cannot hurt each other
 		if ( Match.Teams && damage.Attacker?.GetComponent<Bot>() is { } friend && friend != this && friend.Team == Team ) return;
@@ -288,7 +298,24 @@ public sealed partial class Bot : Component, Component.IDamageable
 		Velocity = Vector3.Zero;
 		SetSolid( false );
 		GetComponent<BotAnimator>()?.Die();
-		Voice( $"death{Sandbox.Game.Random.Int( 1, 3 )}" );
+		if ( Health <= GibHealth ) Gib();
+		else Voice( $"death{Sandbox.Game.Random.Int( 1, 3 )}" );
+	}
+
+	bool _gibbed;
+
+	void Gib()
+	{
+		if ( _gibbed ) return;
+		_gibbed = true;
+		ShowBody( false );
+		Effects.Gibs( Game, Origin );
+	}
+
+	void ShowBody( bool shown )
+	{
+		foreach ( var renderer in Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
+			renderer.Enabled = shown;
 	}
 
 	/// <summary>A corpse stays to be seen but cannot be hit.</summary>
@@ -317,6 +344,11 @@ public sealed partial class Bot : Component, Component.IDamageable
 
 	void Respawn()
 	{
+		if ( _gibbed )
+		{
+			_gibbed = false;
+			ShowBody( true );
+		}
 		var spawns = Scene.GetAllComponents<SpawnPoint>().ToArray();
 		if ( spawns.Length > 0 ) WorldPosition = Sandbox.Game.Random.FromArray( spawns ).WorldPosition;
 		Transform.ClearInterpolation();
