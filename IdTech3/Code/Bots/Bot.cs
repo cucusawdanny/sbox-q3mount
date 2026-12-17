@@ -748,6 +748,17 @@ public sealed partial class Bot : Component, Component.IDamageable
 		if ( floor.Hit && !floor.StartedSolid ) Origin = floor.HitPosition + Vector3.Up * OriginHeight;
 	}
 
+	BBox[] _hurt;
+
+	/// <summary>An item inside a trigger_hurt volume (the void under q3dm17): the route there is a drop to death, so it is no goal.</summary>
+	bool InHurtVolume( Vector3 at )
+	{
+		_hurt ??= Scene.GetAllComponents<TriggerHurt>().Where( h => h.Damage >= 50 && h.GetComponent<Collider>().IsValid() )
+			.Select( h => h.GetComponent<Collider>().GetWorldBounds() ).ToArray();
+		foreach ( var b in _hurt ) if ( b.Contains( at ) ) return true;
+		return false;
+	}
+
 	BotPlanner CreatePlanner()
 	{
 		var map = Scene.GetAllComponents<BotMap>().FirstOrDefault();
@@ -762,7 +773,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 
 		var spots = Registry<ItemSpot>.All.Where( s => s.IsValid() && s.Scene == Scene ).ToArray();
 		var goals = spots.Select( s => new BotGoal( s.ClassName, s.WorldPosition ) ).ToList();
-		return new BotPlanner( _router, goals, weights, Holding, i => spots[i].Available ) { Eta = i => spots[i].IsValid() ? spots[i].SecondsLeft : 0, Tricks = () => CanRocketJump };
+		return new BotPlanner( _router, goals, weights, Holding, i => spots[i].Available && !InHurtVolume( spots[i].WorldPosition ) ) { Eta = i => spots[i].IsValid() ? spots[i].SecondsLeft : 0, Tricks = () => CanRocketJump };
 	}
 
 	TimeSince _blocked;
