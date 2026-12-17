@@ -47,12 +47,37 @@ public sealed class Q3PlayerModel : Component, Component.IDamageable.IEvents
 		own.Game = animator.Game;
 		own.Folder = animator.Folder;
 		copy.Destroy();
+		Measure( true );
 		return true;
+	}
+
+	float[] _saved;
+
+	/// <summary>
+	/// The game's player is 56 tall and 30 wide, with the eyes 50 above the feet, runs at 320, crouches to 40 at a quarter
+	/// of that speed and jumps at 270: with its body on, the sandbox player takes those sizes so the maps fit them as designed.
+	/// </summary>
+	void Measure( bool q3 )
+	{
+		if ( GetComponent<PlayerController>() is not { } pc ) return;
+		if ( q3 )
+		{
+			_saved ??= [pc.BodyHeight, pc.BodyRadius, pc.DuckedHeight, pc.EyeDistanceFromTop, pc.RunSpeed, pc.WalkSpeed, pc.DuckedSpeed, pc.JumpSpeed];
+			pc.BodyHeight = 56; pc.BodyRadius = 15; pc.DuckedHeight = 40; pc.EyeDistanceFromTop = 6;
+			pc.RunSpeed = 320; pc.WalkSpeed = 160; pc.DuckedSpeed = 80; pc.JumpSpeed = 270;
+		}
+		else if ( _saved is not null )
+		{
+			pc.BodyHeight = _saved[0]; pc.BodyRadius = _saved[1]; pc.DuckedHeight = _saved[2]; pc.EyeDistanceFromTop = _saved[3];
+			pc.RunSpeed = _saved[4]; pc.WalkSpeed = _saved[5]; pc.DuckedSpeed = _saved[6]; pc.JumpSpeed = _saved[7];
+			_saved = null;
+		}
 	}
 
 	/// <summary>Back to their own body.</summary>
 	public void Remove()
 	{
+		Measure( false );
 		_body?.Destroy();
 		_body = null;
 		foreach ( var renderer in _hidden.Where( r => r.IsValid() ) ) renderer.Enabled = true;
