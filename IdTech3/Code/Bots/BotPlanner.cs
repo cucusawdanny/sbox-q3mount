@@ -78,10 +78,33 @@ public sealed class BotPlanner
 			// an item that is not back yet: only worth the trip if it returns about when the bot gets there
 			float wait = _available( index ) ? 0 : Eta( index ) - seconds;
 			if ( wait > 8 ) continue;
-			float score = appeal / (1 + (seconds + MathF.Max( 0, wait )) / HalfAppeal);
+			// the game's long-term goal choice: weight over travel time
+			float score = appeal / MathF.Max( 0.25f, seconds + MathF.Max( 0, wait ) );
 			if ( score <= bestScore ) continue;
 			bestScore = score;
 			best = (index, steps);
+		}
+		return best;
+	}
+
+	/// <summary>The best item that is there now within this many seconds of travel, other than the current goal.</summary>
+	public (int Goal, List<BotStep> Steps)? Nearby( Vector3 origin, float now, float seconds, int current )
+	{
+		(int Goal, List<BotStep> Steps)? best = null;
+		float bestScore = 0;
+		float reach = seconds * 320 * 1.2f;
+		for ( int i = 0; i < _goals.Count; i++ )
+		{
+			if ( i == current || !_available( i ) || _skipUntil.GetValueOrDefault( i ) > now ) continue;
+			float straight = (_goals[i].Position - origin).Length;
+			if ( straight > reach || straight < 24 ) continue;
+			float appeal = Appeal( _goals[i].ClassName );
+			if ( appeal <= 0 ) continue;
+			if ( _router.Route( origin, _goals[i].Position, false ) is not { } path || path.Seconds > seconds ) continue;
+			float score = appeal / MathF.Max( 0.25f, path.Seconds );
+			if ( score <= bestScore ) continue;
+			bestScore = score;
+			best = (i, path.Steps);
 		}
 		return best;
 	}

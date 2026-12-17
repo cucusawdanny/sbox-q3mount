@@ -63,6 +63,13 @@ public sealed partial class Bot
 			return false;
 		}
 
+		// out of the world with nothing below: the game kills what falls out of the map
+		if ( _fallSpeed < -3000 && !wet )
+		{
+			((IDamageable)this).OnDamage( new DamageInfo( 1000, GameObject, GameObject ) );
+			return true;
+		}
+
 		WorldPosition = to;
 		Velocity = Vector3.Down * -_fallSpeed;
 		_lost = 0;

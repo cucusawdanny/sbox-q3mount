@@ -657,6 +657,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		}
 
 		_lost = 0;
+		NearbyGoal();
 		var before = WorldPosition;
 		Move( Time.Delta * (Powered( "item_haste" ) ? 1.3f : 1) );
 		Velocity = (WorldPosition - before) / Time.Delta;
@@ -669,6 +670,26 @@ public sealed partial class Bot : Component, Component.IDamageable
 
 	/// <summary>Carrying a rocket launcher with the health to spend on a jump.</summary>
 	public bool CanRocketJump => Has( "weapon_rocketlauncher" ) && Health > 60;
+
+	TimeUntil _nextNearby;
+
+	/// <summary>
+	/// As the game's bots on the way to a long-term goal (BotNearbyGoal): every so often, an item within a second and a half
+	/// of travel that is worth having is picked up on the way. This is how they collect shards, ammo and small health.
+	/// </summary>
+	void NearbyGoal()
+	{
+		if ( !Roam || !_nextNearby || _planner is null || _enemy.IsValid() || Order != Q3Order.Free ) return;
+		_nextNearby = 0.5f;
+		if ( _steps is null || _step >= _steps.Count || _steps[_step].Travel is not (AasTravel.Walk or AasTravel.Crouch) ) return;
+		// a flag carrier only looks a short way (range 50 rather than 150)
+		float range = Match.Mode == Q3Mode.CaptureTheFlag && Match.Flags.Any( f => f.Carrier == this ) ? 0.5f : 1.5f;
+		if ( _planner.Nearby( Origin, Time.Now, range, _goal ) is not { } near ) return;
+		(_goal, _steps) = near;
+		_step = 0;
+		_progress = 0;
+		_from = Origin;
+	}
 
 	void Plan()
 	{
@@ -768,7 +789,8 @@ public sealed partial class Bot : Component, Component.IDamageable
 	/// <summary>Say a line of this kind from the bot's chat file.</summary>
 	public void Chat( string type, string about )
 	{
-		if ( !Q3Settings.Chat || _spoke < 8 || Sandbox.Game.Random.Float() > Trait( "CHARACTERISTIC_CHAT_" + (type.StartsWith( "kill" ) ? "KILL" : "DEATH"), 0.3f ) * 0.5f ) return;
+		// TIME_BETWEENCHATTING is 25 s in the game's bot chat, and bots keep quiet in a one-on-one
+		if ( !Q3Settings.Chat || _spoke < 25 || Registry<Bot>.All.Count() + Scene.GetAllComponents<PlayerController>().Count() <= 2 || Sandbox.Game.Random.Float() > Trait( "CHARACTERISTIC_CHAT_" + (type.StartsWith( "kill" ) ? "KILL" : "DEATH"), 0.3f ) * 0.5f ) return;
 		if ( Text( "CHARACTERISTIC_CHAT_FILE" ) is not { } file || GameData.Find( Game ) is not { } game ) return;
 
 		_chat ??= BotFileReader.Load( game.Fs.ReadText, $"botfiles/{file}" );

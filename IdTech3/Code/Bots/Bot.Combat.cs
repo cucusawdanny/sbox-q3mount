@@ -160,7 +160,8 @@ public sealed partial class Bot
 			next = WorldPosition + side * Speed * (0.4f + skill * 0.5f) * Time.Delta;
 			floor = Scene.Trace.Ray( next + side * 16 + Vector3.Up * 24, next + side * 16 - Vector3.Up * 32 )
 				.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile", "npc" ).Run();
-			open = !wall.Hit && floor.Hit && !floor.StartedSolid;
+			// only floor a step away counts: a lower floor is a ledge (bots strafed off q3dm1's and fell for ever)
+			open = !wall.Hit && floor.Hit && !floor.StartedSolid && MathF.Abs( floor.HitPosition.z - WorldPosition.z ) <= 18;
 		}
 		if ( !open )
 		{
