@@ -83,6 +83,15 @@ public static class Arsenal
 		var muzzle = eye + aim * 24 + Vector3.Cross( aim, Vector3.Up ).Normal * 8 + Vector3.Down * 8;
 		if ( weapon.Range != Gauntlet.Range ) Effects.Light( muzzle, WeaponFx.FlashColour( weapon ) * 2, 140, 0.06f );
 
+		// a bot's gun is part of its body model, so its flash is a model of its own for a moment at the muzzle
+		if ( weapon.Range != Gauntlet.Range && owner.Components.GetInAncestorsOrSelf<PlayerController>() is null
+			&& WeaponParts.Of( game, weapon.Class )?.Flash is { IsError: false } flash )
+		{
+			var puff = Effects.Make( "muzzle flash", muzzle, 0.05f );
+			puff.WorldRotation = Rotation.LookAt( aim );
+			puff.AddComponent<ModelRenderer>().Model = flash;
+		}
+
 		// brass from the guns that fire it, for whoever is looking through the sights
 		if ( weapon.Class is "weapon_machinegun" or "weapon_shotgun" && owner.Components.GetInAncestorsOrSelf<PlayerController>() is not null )
 		{
