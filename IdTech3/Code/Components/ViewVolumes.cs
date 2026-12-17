@@ -29,7 +29,8 @@ public sealed class ViewVolumes : Component
 	Fog Global => GameObject.GetComponent<Fog>();
 
 	Fog _view;
-	float _wobble, _written = -1;
+	float _wobble;
+	bool _warped;
 
 	public static bool Contains( Volume volume, Vector3 point )
 	{
@@ -74,11 +75,23 @@ public sealed class ViewVolumes : Component
 			else fog = v;
 		}
 
-		// the field of view is the game's own, put back before the wobble is added again
-		// (when the player controller sets it again every frame, nothing of ours is left to take off)
-		float game = MathF.Abs( camera.FieldOfView - _written ) < 0.0001f ? camera.FieldOfView - _wobble : camera.FieldOfView;
+		// under water the view breathes: the angle across grows by a degree while the angle up shrinks by one, and back
+		// (0.4 times a second). The camera's own field of view is left alone, the projection carries the change.
 		_wobble = liquid ? MathF.Sin( Time.Now * 0.4f * MathF.PI * 2 ) : 0;
-		camera.FieldOfView = _written = game + _wobble;
+		if ( liquid )
+		{
+			var m = camera.ProjectionMatrix;
+			float across = 2 * MathF.Atan( 1 / m.M11 ) * 180 / MathF.PI, up = 2 * MathF.Atan( 1 / m.M22 ) * 180 / MathF.PI;
+			m.M11 = 1 / MathF.Tan( (across + _wobble) * 0.5f * MathF.PI / 180 );
+			m.M22 = 1 / MathF.Tan( (up - _wobble) * 0.5f * MathF.PI / 180 );
+			camera.CustomProjectionMatrix = m;
+			_warped = true;
+		}
+		else if ( _warped )
+		{
+			camera.CustomProjectionMatrix = null;
+			_warped = false;
+		}
 		Underwater = liquid;
 
 		if ( fog is { } f )
