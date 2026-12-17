@@ -270,7 +270,7 @@ sealed partial class MapLoader
 		var ev = new SoundEvent
 		{
 			Sounds = [file],
-			Volume = volume,
+			Volume = volume * Q3Settings.Volume,
 			DistanceAttenuation = spatial,
 			Distance = 1250f,
 			OcclusionEnabled = false,

@@ -78,12 +78,19 @@ public static class Effects
 	static readonly Dictionary<(string, string), SoundEvent> Sounds = new();
 
 	/// <summary>A sound of the game at a place, looked up once.</summary>
+	/// <summary>Play a sound of the game at the loudness the player chose.</summary>
+	internal static SoundHandle Emit( SoundEvent sound, Vector3 at )
+	{
+		sound.Volume = Q3Settings.Volume;
+		return Sandbox.Sound.Play( sound, at );
+	}
+
 	internal static SoundHandle Play( string game, string path, Vector3 at )
 	{
 		if ( path is null ) return null;
 		if ( !Sounds.TryGetValue( (game, path), out var sound ) || !sound.IsValid() )
 			Sounds[(game, path)] = sound = GameData.Find( game )?.PositionalSound( path );
-		return sound is null ? null : Sandbox.Sound.Play( sound, at );
+		return sound is null ? null : Emit( sound, at );
 	}
 
 	public static void Light( Vector3 at, Color colour, float radius, float life )
@@ -236,7 +243,7 @@ public static class Effects
 			go.AddComponent<ModelRenderer>().Model = model;
 			go.AddComponent<Q3Gib>().Velocity = Vector3.Random.WithZ( 0 ) * 220 + Vector3.Up * Sandbox.Game.Random.Float( 150, 420 );
 		}
-		if ( data.PositionalSound( "sound/player/gibsplt1.wav" ) is { } sound ) Sandbox.Sound.Play( sound, at );
+		if ( data.PositionalSound( "sound/player/gibsplt1.wav" ) is { } sound ) Emit( sound, at );
 	}
 
 	/// <summary>The animation of a missile going off.</summary>

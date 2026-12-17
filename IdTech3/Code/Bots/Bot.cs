@@ -253,7 +253,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	{
 		if ( path is null ) return;
 		if ( !_sounds.TryGetValue( path, out var sound ) ) _sounds[path] = sound = GameData.Find( Game )?.PositionalSound( path );
-		if ( sound is not null ) Sandbox.Sound.Play( sound, at );
+		if ( sound is not null ) Effects.Emit( sound, at );
 	}
 
 	Vector3 Origin
@@ -458,6 +458,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		}
 		foreach ( var p in Scene.GetAllComponents<PlayerController>() )
 		{
+			if ( p.GameObject.Tags.Has( "notarget" ) ) continue;
 			float d = (p.WorldPosition - WorldPosition).LengthSquared;
 			if ( d < range ) Seen.Add( (d, p) );
 		}
@@ -472,11 +473,18 @@ public sealed partial class Bot : Component, Component.IDamageable
 		return null;
 	}
 
+	/// <summary>Turn towards a direction at a body's pace instead of snapping round.</summary>
+	void Turn( Vector3 direction )
+	{
+		WorldRotation = Rotation.Lerp( WorldRotation, Rotation.LookAt( direction ), Math.Min( 1, Time.Delta * 14 ) );
+	}
+
 	void Fight()
 	{
 		if ( _nextLook )
 		{
 			_nextLook = 0.3f;
+			if ( _enemy.IsValid() && _enemy.GameObject.Tags.Has( "notarget" ) ) _enemy = null;
 			var seen = FindEnemy();
 			if ( seen != _enemy && seen is not null ) _reacted = Trait( "CHARACTERISTIC_REACTIONTIME", 1 ) * 0.4f;
 			if ( seen is null && _enemy.IsValid() && _enemy is not Bot { _dead: true } ) Chase();
@@ -502,7 +510,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		}
 
 		var aim = (target - eye).Normal;
-		WorldRotation = Rotation.LookAt( aim.WithZ( 0 ).Normal );
+		Turn( aim.WithZ( 0 ).Normal );
 		if ( Roam || Aggressive ) Dodge( aim );
 		if ( !_reacted || !_nextShot ) return;
 		if ( _weapon.Speed == 0 && (target - eye).Length > _weapon.Range + 16 ) return;
@@ -896,7 +904,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 
 			float needed = (1 - _progress) * duration;
 			var heading = span.WithZ( 0 );
-			if ( heading.LengthSquared > 1 ) WorldRotation = Rotation.LookAt( heading.Normal );
+			if ( heading.LengthSquared > 1 && !_enemy.IsValid() ) Turn( heading.Normal );
 
 			if ( delta < needed )
 			{

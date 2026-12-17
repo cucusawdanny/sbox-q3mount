@@ -23,7 +23,11 @@ sealed class BotPrefab( GameData game, string name, string model, string script 
 
 			if ( !fields.TryGetValue( "name", out var name ) || !fields.TryGetValue( "model", out var model ) || !fields.TryGetValue( "aifile", out var ai ) )
 				continue;
-			if ( !seen.Add( name ) || !game.Fs.Exists( $"models/players/{model.Split( '/' )[0].ToLowerInvariant()}/lower.md3" ) )
+			var lower = $"models/players/{model.Split( '/' )[0].ToLowerInvariant()}/lower.md3";
+			if ( !seen.Add( name ) || !game.Fs.Exists( lower ) )
+				continue;
+			// a mod directory sees the base game's bots too: list only the ones it brings itself, or each would be spawnable twice
+			if ( !game.IsBase && game.OwnerDir( lower ) != game.Dir )
 				continue;
 
 			var prefab = new BotPrefab( game, name, model.ToLowerInvariant(), PathUtil.Normalize( $"botfiles/{ai}" ) );

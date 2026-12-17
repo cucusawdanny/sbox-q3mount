@@ -283,6 +283,8 @@ sealed class Q3WeaponPrefab( GameData game, Q3Weapon weapon, string model ) : Re
 			var folder = short_ switch { "grenadelauncher" => "grenadel", "rocketlauncher" => "rocketl", "plasmagun" => "plasma", _ => short_ };
 			var model = $"models/weapons2/{folder}/{folder}.md3";
 			if ( !game.Fs.Exists( model ) ) continue;
+			// as with bots: a mod directory lists only weapons whose model it provides itself
+			if ( !game.IsBase && game.OwnerDir( model ) != game.Dir ) continue;
 
 			var prefab = new Q3WeaponPrefab( game, weapon, model );
 			prefab.Tags.Add( "weapon" );

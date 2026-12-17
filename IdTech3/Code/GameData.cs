@@ -30,6 +30,9 @@ public sealed class GameData
 		OwnSources = new HashSet<IFileSource>( ownSources );
 	}
 
+	/// <summary>The base game itself, not a mod directory layered on it.</summary>
+	public bool IsBase => string.Equals( Dir, Mount.BaseDirName, StringComparison.OrdinalIgnoreCase );
+
 	internal ILookup<string, string> SkinsByDirectory { get; }
 
 	public string Ident => Mount.Ident;
@@ -82,7 +85,7 @@ public sealed class GameData
 	public SoundEvent PositionalSound( string path )
 	{
 		if ( !Fs.Exists( path ) || SoundFile.Load( FileResourcePath( path, ".vsnd" ) ) is not { } file ) return null;
-		var sound = new SoundEvent { Sounds = [file], Volume = 0.6f, DistanceAttenuation = true, Distance = 2000f };
+		var sound = new SoundEvent { Sounds = [file], Volume = 1f, DistanceAttenuation = true, Distance = 1250f };
 		sound.EmbeddedResource = new Sandbox.Resources.EmbeddedResource { ResourceCompiler = "embed" };
 		return sound;
 	}

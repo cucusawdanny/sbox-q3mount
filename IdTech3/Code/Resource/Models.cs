@@ -232,11 +232,12 @@ sealed class PlayerModelLoader( GameData game, string dir, string ext ) : Resour
 	}
 
 	/// <summary>The assembled player with its legs and torso at the given animation frames.</summary>
-	public static Model Build( GameData game, string dir, string ext, int legsFrame, int torsoFrame, string path, string weapon = null )
+	public static Model Build( GameData game, string dir, string ext, int legsFrame, int torsoFrame, string path, string weapon = null,
+		int legsNext = -1, float legsBlend = 0, int torsoNext = -1, float torsoBlend = 0 )
 	{
 
-		var lower = ModelReader.Load( game.Read( $"{dir}/lower{ext}" ), "lower", legsFrame );
-		var upper = ModelReader.Load( game.Read( $"{dir}/upper{ext}" ), "upper", torsoFrame );
+		var lower = ModelReader.Load( game.Read( $"{dir}/lower{ext}" ), "lower", legsFrame, legsNext, legsBlend );
+		var upper = ModelReader.Load( game.Read( $"{dir}/upper{ext}" ), "upper", torsoFrame, torsoNext, torsoBlend );
 		var head = ModelReader.Load( game.Read( $"{dir}/head{ext}" ), "head", 0 );
 		if ( lower is null || upper is null || head is null ) return null;
 

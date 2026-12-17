@@ -149,7 +149,7 @@ public sealed class Missile : Component
 		}
 
 		if ( Weapon.BoomSound is not null && GameData.Find( Game )?.PositionalSound( Weapon.BoomSound ) is { } sound )
-			Sandbox.Sound.Play( sound, at );
+			Effects.Emit( sound, at );
 		GameObject.Destroy();
 	}
 }
