@@ -82,7 +82,7 @@ public static class WeaponFx
 	/// <summary>The twisting rings that follow a rail shot.</summary>
 	public static void RailSpiral( string game, Vector3 from, Vector3 to )
 	{
-		if ( GameData.Find( game ) is not { } data || Effects.Picture( data, "gfx/misc/raildisc_mono2" ) is not { } disc ) return;
+		if ( GameData.Find( game ) is not { } data || Effects.Picture( data, "gfx/misc/raildisc_mono2", true ) is not { } disc ) return;
 		var axis = to - from;
 		float length = axis.Length;
 		if ( length < 64 ) return;

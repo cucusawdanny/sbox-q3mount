@@ -37,7 +37,7 @@ public sealed class Missile : Component
 		}
 
 		// the plasma ball has no model: it is a spinning glow
-		if ( Weapon.Class == "weapon_plasmagun" && GameData.Find( Game ) is { } data && Effects.Picture( data, "sprites/plasmaa" ) is { } ball )
+		if ( Weapon.Class == "weapon_plasmagun" && GameData.Find( Game ) is { } data && Effects.Picture( data, "sprites/plasmaa", true ) is { } ball )
 		{
 			var sprite = GameObject.AddComponent<SpriteRenderer>();
 			sprite.Sprite = Effects.SpriteOf( ball );
