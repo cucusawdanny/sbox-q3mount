@@ -37,7 +37,7 @@ public static class WeaponFx
 	{
 		if ( GameData.Find( game ) is not { } data ) return;
 		var names = frames.Length > 0 ? frames : [picture];
-		var sprites = names.Select( n => Effects.Picture( data, n ) ).Where( t => t is not null ).Select( Effects.SpriteOf ).ToArray();
+		var sprites = names.Select( n => Effects.Picture( data, n, true ) ).Where( t => t is not null ).Select( Effects.SpriteOf ).ToArray();
 		if ( sprites.Length == 0 ) return;
 
 		var go = Effects.Make( "glow", at, life );

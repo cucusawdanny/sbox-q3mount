@@ -227,11 +227,11 @@ public static class Effects
 
 		if ( GameData.Find( game ) is not { } data ) return;
 		var frames = new List<Texture>();
-		if ( pattern is null ) frames.Add( Picture( data, "models/weaphits/plasmaboom" ) );
+		if ( pattern is null ) frames.Add( Picture( data, "models/weaphits/plasmaboom", true ) );
 		else
 		{
 			for ( int i = 1; i <= 8 && data.FindImage( pattern + i ) is not null; i++ )
-				frames.Add( Picture( data, pattern + i ) );
+				frames.Add( Picture( data, pattern + i, true ) );
 		}
 		frames.RemoveAll( f => f is null );
 		if ( frames.Count == 0 ) return;
