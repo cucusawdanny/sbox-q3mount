@@ -120,7 +120,12 @@ public static class Arsenal
 			}
 
 			var victim = hit.GameObject?.Components.GetInAncestorsOrSelf<Component.IDamageable>();
-			if ( victim is null ) continue;
+			if ( victim is null )
+			{
+				// doors and lifts move away from a mark, so only the world keeps one
+				if ( hit.Hit && hit.GameObject?.Components.GetInAncestorsOrSelf<Mover>() is null ) Effects.Mark( game, weapon, hit.HitPosition, hit.Normal );
+				continue;
+			}
 			Knock( hit.GameObject, direction, weapon.Damage * scale );
 			victim.OnDamage( new DamageInfo( weapon.Damage * scale, owner, owner ) );
 			if ( weapon.Class == "weapon_railgun" ) owner.GetComponent<Bot>()?.RailHit();

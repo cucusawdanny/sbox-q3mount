@@ -53,6 +53,12 @@ public sealed class Missile : Component
 		var attacker = Owner.IsValid() ? Owner : GameObject;
 		direct?.OnDamage( new DamageInfo( Weapon.Damage * Scale, attacker, GameObject ) );
 		Effects.Explosion( Game, Weapon, at );
+		if ( direct is null && Velocity.LengthSquared > 1 )
+		{
+			var ahead = Velocity.Normal * 24;
+			var wall = Scene.Trace.Ray( at - ahead, at + ahead ).WithoutTags( "trigger", "missile", "npc", "player" ).Run();
+			if ( wall.Hit && !wall.StartedSolid ) Effects.Mark( Game, Weapon, wall.HitPosition, wall.Normal );
+		}
 
 		if ( Weapon.SplashRadius > 0 )
 		{

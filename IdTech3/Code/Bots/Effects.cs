@@ -67,6 +67,72 @@ public static class Effects
 		line.CastShadows = false;
 	}
 
+	static readonly Dictionary<string, Model> Marks = new();
+	static readonly Queue<GameObject> Marked = new();
+	const int MaxMarks = 64;
+
+	/// <summary>The mark a weapon leaves on a wall, gone after ten seconds.</summary>
+	public static void Mark( string game, Q3Weapon weapon, Vector3 at, Vector3 normal )
+	{
+		var (name, size, blend) = weapon.Class switch
+		{
+			"weapon_machinegun" or "weapon_shotgun" => ("gfx/damage/bullet_mrk", 8f, false),
+			"weapon_lightning" => ("gfx/damage/hole_lg_mrk", 16f, false),
+			"weapon_railgun" => ("gfx/damage/plasma_mrk", 24f, true),
+			"weapon_plasmagun" => ("gfx/damage/plasma_mrk", 16f, true),
+			"weapon_gauntlet" => (null, 0f, false),
+			_ => ("gfx/damage/burn_med_mrk", 64f, false)
+		};
+		if ( name is null || GameData.Find( game ) is not { } data || Picture( data, name ) is not { } picture ) return;
+
+		var key = $"{data.Dir}/{name}";
+		if ( !Marks.TryGetValue( key, out var model ) || model.IsError )
+			Marks[key] = model = Quad( MarkMaterial( key, picture, blend ) );
+
+		var go = Make( "mark", at + normal * 0.3f, 10 );
+		go.WorldRotation = Rotation.LookAt( normal ) * Rotation.FromRoll( Sandbox.Game.Random.Float( 0, 360 ) );
+		go.WorldScale = size;
+		go.AddComponent<ModelRenderer>().Model = model;
+
+		Marked.Enqueue( go );
+		while ( Marked.Count > MaxMarks )
+		{
+			var oldest = Marked.Dequeue();
+			if ( oldest.IsValid() ) oldest.Destroy();
+		}
+	}
+
+	/// <summary>Most marks darken the wall by their colour; the energy ones are laid over it.</summary>
+	static Material MarkMaterial( string key, Texture picture, bool blend )
+	{
+		var material = Material.Create( $"q3mark_{key}", MaterialBuilder.ShaderPath );
+		var mode = blend ? 1 : 3;
+		material.SetFeature( "F_ID3_BLEND", mode );
+		material.SetFeature( "F_ID3_SURFACE", 1 );
+		material.SetFeature( "F_RENDER_BACKFACES", 1 );
+		material.Set( "g_nId3Blend", mode );
+		material.Set( "g_flId3StageCount", 1f );
+		material.Set( "g_vId3Params", new Vector4( 0, 128, blend ? 0 : 2, 1 ) );
+		material.Set( "Stage0", picture );
+		var (source, target) = blend
+			? (Formats.BlendFactor.SrcAlpha, Formats.BlendFactor.OneMinusSrcAlpha)
+			: (Formats.BlendFactor.Zero, Formats.BlendFactor.OneMinusSrcColor);
+		material.Set( "g_vS0Blend", new Vector4( (float)source, (float)target, 0, 1 ) );
+		material.Set( "g_vS0Gen", new Vector4( 0, 1, 1, 1 ) );
+		return material;
+	}
+
+	/// <summary>A square one unit across, facing forward.</summary>
+	static Model Quad( Material material )
+	{
+		Vertex Corner( float y, float z ) => new( new Vector3( 0, y, z ), Vector3.Forward, Vector3.Right, new Vector4( y + 0.5f, 0.5f - z, 0, 0 ) );
+		var mesh = new Mesh( material );
+		mesh.CreateVertexBuffer( 4, new List<Vertex> { Corner( -0.5f, -0.5f ), Corner( 0.5f, -0.5f ), Corner( 0.5f, 0.5f ), Corner( -0.5f, 0.5f ) } );
+		mesh.CreateIndexBuffer( 6, new List<int> { 0, 1, 2, 0, 2, 3 } );
+		mesh.Bounds = new BBox( new Vector3( -0.1f, -0.5f, -0.5f ), new Vector3( 0.1f, 0.5f, 0.5f ) );
+		return Model.Builder.AddMesh( mesh ).Create();
+	}
+
 	static readonly string[] GibParts = ["abdomen", "arm", "brain", "chest", "fist", "foot", "forearm", "intestine", "leg", "skull"];
 
 	/// <summary>A body blown to pieces.</summary>
