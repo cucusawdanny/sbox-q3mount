@@ -56,8 +56,31 @@ public static class Arsenal
 			FireSound = "sound/weapons/bfg/bfg_fire.wav", BoomSound = Explosion, Loaded = 20, Box = 15, AmmoClass = "ammo_bfg" },
 	];
 
-	/// <summary>The lightning gun's hum is a long loop, so it is not restarted with every shot.</summary>
-	static readonly Dictionary<Guid, float> BuzzUntil = new();
+	/// <summary>
+	/// The lightning gun's firing sound is one long sample that the game loops for as long as the trigger is held: started once,
+	/// kept going by each shot, and cut a moment after the last one.
+	/// </summary>
+	static readonly Dictionary<Guid, (SoundHandle Handle, float Until)> Buzz = new();
+
+	static void Buzzing( string game, string sound, GameObject owner, Vector3 at )
+	{
+		if ( Buzz.TryGetValue( owner.Id, out var held ) && held.Handle is { IsPlaying: true } )
+		{
+			held.Handle.Position = at;
+			Buzz[owner.Id] = (held.Handle, RealTime.Now + 0.15f);
+			return;
+		}
+		if ( Effects.Play( game, sound, at ) is not { } handle ) return;
+		Buzz[owner.Id] = (handle, RealTime.Now + 0.15f);
+		_ = ReleaseBuzz( owner.Id );
+	}
+
+	static async Task ReleaseBuzz( Guid id )
+	{
+		while ( Buzz.TryGetValue( id, out var held ) && held.Handle is { IsPlaying: true } && RealTime.Now < held.Until )
+			await Task.Delay( 30 );
+		if ( Buzz.Remove( id, out var gone ) && gone.Handle is { IsPlaying: true } ) gone.Handle.Stop( 0.05f );
+	}
 
 	/// <summary>Damage shoves: five units a second for each point, as in the game.</summary>
 	public static void Knock( GameObject victim, Vector3 direction, float damage )
@@ -75,11 +98,8 @@ public static class Arsenal
 		if ( weapon != Gauntlet )
 			foreach ( var listener in Registry<Bot>.All ) listener.Hear( owner );
 
-		if ( weapon.Class != "weapon_lightning" || Time.Now >= BuzzUntil.GetValueOrDefault( owner.Id ) )
-		{
-			Effects.Play( game, weapon.FireSound, eye );
-			if ( weapon.Class == "weapon_lightning" ) BuzzUntil[owner.Id] = Time.Now + 0.4f;
-		}
+		if ( weapon.Class == "weapon_lightning" ) Buzzing( game, weapon.FireSound, owner, eye );
+		else Effects.Play( game, weapon.FireSound, eye );
 		var muzzle = eye + aim * 24 + Vector3.Cross( aim, Vector3.Up ).Normal * 8 + Vector3.Down * 8;
 		if ( weapon.Range != Gauntlet.Range ) Effects.Light( muzzle, WeaponFx.FlashColour( weapon ) * 2, 140, 0.06f );
 
