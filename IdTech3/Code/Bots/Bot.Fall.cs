@@ -1,0 +1,102 @@
+namespace IdTech3;
+
+/// <summary>A bot with nothing under its feet falls, with the game's gravity, and is hurt by a hard landing.</summary>
+public sealed partial class Bot
+{
+	const float Gravity = 800;
+
+	/// <summary>Bots fall when there is nothing under them (off only for tests).</summary>
+	public static bool Falls = true;
+	/// <summary>Frames spent falling, for tests.</summary>
+	public static int FallFrames;
+
+	float _fallSpeed;
+	Vector3 _drift;
+	Bobbing _deck;
+	Vector3 _deckAt;
+	float _fallTick;
+	TimeUntil _launched;
+	ViewVolumes _volumes;
+
+	bool InLiquid()
+	{
+		_volumes ??= Scene.GetAllComponents<ViewVolumes>().FirstOrDefault();
+		if ( _volumes is null ) return false;
+		foreach ( var v in _volumes.Volumes )
+			if ( v.Liquid && ViewVolumes.Contains( v, Origin ) ) return true;
+		return false;
+	}
+
+	SceneTraceResult Ground( Vector3 from, Vector3 to ) =>
+		Scene.Trace.Ray( from, to ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "npc", "player", "trigger", "missile" ).Run();
+
+	/// <summary>True while the bot is dropping (and so has no route to walk).</summary>
+	bool Fall()
+	{
+		if ( !Falls ) return false;
+		// a bot standing on a moving platform goes with it (not after a gap in these checks: it walked somewhere else)
+		if ( Time.Now - _fallTick > 0.1f ) _deck = null;
+		_fallTick = Time.Now;
+		if ( _deck.IsValid() ) WorldPosition = _deck.WorldPosition + _deckAt;
+
+		var feet = WorldPosition;
+		if ( _launched && Ground( feet + Vector3.Up * 8, feet + Vector3.Down * 8 ) is { Hit: true, StartedSolid: false } floor )
+		{
+			var platform = floor.GameObject?.Components.GetInAncestorsOrSelf<Bobbing>();
+			if ( platform is not null && platform != _deck ) { _deck = platform; _deckAt = WorldPosition - platform.WorldPosition; }
+			else if ( platform is null ) _deck = null;
+			_drift = Vector3.Zero;
+			if ( _fallSpeed < -1 ) Land();
+			_fallSpeed = 0;
+			return false;
+		}
+
+		bool wet = InLiquid();
+		_fallSpeed = wet ? MathF.Max( _fallSpeed - Gravity * 0.2f * Time.Delta, -120 ) : _fallSpeed - Gravity * Time.Delta;
+		var to = feet + (Vector3.Up * _fallSpeed + _drift) * Time.Delta;
+		if ( Ground( feet + Vector3.Up * 8, to ) is { Hit: true, StartedSolid: false } hit )
+		{
+			WorldPosition = hit.EndPosition;
+			_drift = Vector3.Zero;
+			Land();
+			_fallSpeed = 0;
+			return false;
+		}
+
+		WorldPosition = to;
+		Velocity = Vector3.Down * -_fallSpeed;
+		_lost = 0;
+		FallFrames++;
+		return true;
+	}
+
+	/// <summary>Hard landings hurt: past a speed of about 775 for 10, about 630 for 5.</summary>
+	void Land()
+	{
+		if ( InLiquid() ) return;
+		float delta = _fallSpeed * _fallSpeed * 0.0001f;
+		if ( delta > 60 ) { Voice( "fall1" ); ((IDamageable)this).OnDamage( new DamageInfo( 10, GameObject, GameObject ) ); }
+		else if ( delta > 40 ) ((IDamageable)this).OnDamage( new DamageInfo( 5, GameObject, GameObject ) );
+	}
+
+	/// <summary>A teleporter took it: there, facing that way, with a fresh start on its plans.</summary>
+	public void Teleport( Vector3 at, float yaw )
+	{
+		if ( Travelling ) return;
+		Stop();
+		WorldPosition = at;
+		WorldRotation = Rotation.FromYaw( yaw );
+		_fallSpeed = 0;
+		_drift = Vector3.Zero;
+	}
+
+	/// <summary>A jump pad threw it: through the air with that velocity until it lands.</summary>
+	public void Launch( Vector3 velocity )
+	{
+		if ( Travelling || !_launched ) return;
+		Stop();
+		_fallSpeed = velocity.z;
+		_drift = velocity.WithZ( 0 );
+		_launched = 0.2f;
+	}
+}

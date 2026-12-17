@@ -319,6 +319,7 @@ sealed partial class MapLoader
 		speaker.Looped = looped;
 		speaker.On = point.PlayOnStart;
 		speaker.AtActivator = activator || (flags & 8) != 0;
+		speaker.CharacterSound = activator ? e.Get( "noise" )[1..] : null;
 		speaker.Sound = ev;
 	}
 

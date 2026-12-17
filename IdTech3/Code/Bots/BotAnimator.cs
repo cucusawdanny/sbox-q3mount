@@ -53,6 +53,7 @@ public sealed class BotAnimator : Component
 		if ( _anims.Anims.Count <= PlayerAnimations.LegsIdle ) return;
 
 		bool moving = (WorldPosition - _last).WithZ( 0 ).Length / Time.Delta > 40;
+		float rise = (WorldPosition.z - _last.z) / Time.Delta;
 		_last = WorldPosition;
 		_time += Time.Delta;
 
@@ -64,7 +65,13 @@ public sealed class BotAnimator : Component
 		}
 		else
 		{
-			legs = Frame( moving ? PlayerAnimations.LegsRun : PlayerAnimations.LegsIdle );
+			// in the air the legs play the jump once and hold it; on landing the landing plays once
+			bool falling = rise < -250 && _anims.Anims.Count > LegsLand;
+			if ( falling ) { _air += Time.Delta; _sinceLand = 99; }
+			else if ( _air > 0 ) { _air = 0; _sinceLand = 0; }
+			legs = falling ? Once( LegsJump, _air )
+				: _sinceLand < 0.25f && _anims.Anims.Count > LegsLand ? Once( LegsLand, _sinceLand )
+				: Frame( moving ? PlayerAnimations.LegsRun : PlayerAnimations.LegsIdle );
 			torso = Frame( _attackDone ? PlayerAnimations.TorsoStand : PlayerAnimations.TorsoAttack );
 		}
 
@@ -79,6 +86,17 @@ public sealed class BotAnimator : Component
 			_renderer.Model = model;
 			_renderer.MaterialGroup = skin;
 		}
+	}
+
+	const int LegsJump = 18, LegsLand = 19;
+	float _air;
+	TimeSince _sinceLand = 99;
+
+	/// <summary>An animation that plays once and stays on its last frame.</summary>
+	int Once( int index, float seconds )
+	{
+		var a = _anims.Anims[index];
+		return a.First + Math.Min( Math.Max( 0, a.Count - 1 ), (int)(seconds * Math.Max( 1, a.Fps )) );
 	}
 
 	int Frame( int index )

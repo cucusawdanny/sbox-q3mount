@@ -25,6 +25,9 @@ public sealed partial class Bot
 	/// <summary>Standing in one place with a good weapon, waiting for someone to come by.</summary>
 	public bool Camping { get; private set; }
 
+	/// <summary>Bots may camp (off only for tests that time their walking).</summary>
+	public static bool Campers = true;
+
 	static readonly string[] CampWeapons = ["weapon_railgun", "weapon_rocketlauncher", "weapon_lightning", "weapon_plasmagun", "weapon_bfg"];
 
 	/// <summary>
@@ -45,7 +48,7 @@ public sealed partial class Bot
 			Stop();
 			return true;
 		}
-		if ( !_campAgain || !Roam || Order != Q3Order.Free || Match.Mode == Q3Mode.CaptureTheFlag ) return false;
+		if ( !Campers || !_campAgain || !Roam || Order != Q3Order.Free || Match.Mode == Q3Mode.CaptureTheFlag ) return false;
 		if ( Health < 70 || !CampWeapons.Any( Has ) || _enemy.IsValid() ) return false;
 		float camper = Math.Clamp( Trait( "CHARACTERISTIC_CAMPER", 0 ), 0, 1 );
 		if ( Sandbox.Game.Random.Float() > camper * 0.5f ) return false;
@@ -55,6 +58,29 @@ public sealed partial class Bot
 		_campFor = 8 + 14 * camper;
 		Stop();
 		return true;
+	}
+
+	float _lastZ, _fallSeen;
+	bool _screamed;
+	TimeUntil _nextScreamLook;
+
+	/// <summary>
+	/// Dropping fast with no floor within reach below: the character's falling scream, once per fall. The game's own
+	/// maps do this with speakers behind their pits, which play the scream of whoever touches them, so there this stays
+	/// quiet; on any other map it is by height, as the add-on for the other game does.
+	/// </summary>
+	void FallScream()
+	{
+		float dz = Time.Delta > 0 ? (WorldPosition.z - _lastZ) / Time.Delta : 0;
+		_lastZ = WorldPosition.z;
+		if ( dz > -80 ) { _screamed = false; return; }
+		if ( _screamed || dz > -300 || Powered( "item_flight" ) || !_nextScreamLook ) return;
+		_nextScreamLook = 0.1f;
+		if ( Scene.GetAllComponents<Speaker>().Any( s => s.CharacterSound?.StartsWith( "falling" ) == true ) ) return;
+		var below = Scene.Trace.Ray( WorldPosition, WorldPosition + Vector3.Down * 400 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "npc", "player", "trigger" ).Run();
+		if ( below.Hit ) return;
+		_screamed = true;
+		Voice( "falling1" );
 	}
 
 	/// <summary>Being shot gives the shooter away.</summary>

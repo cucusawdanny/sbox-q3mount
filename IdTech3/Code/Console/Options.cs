@@ -63,3 +63,4 @@ public static class Q3Options
 	[ConVar( "q3_gibs", ConVarFlags.Saved, Help = "Bodies burst into gibs" )]
 	public static bool Gibs { get; set; } = true;
 }
+// touch

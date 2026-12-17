@@ -5,7 +5,7 @@ namespace IdTech3;
 /// follows them, running and standing as the bots do. In first person neither is drawn.
 /// </summary>
 [Title( "idTech3 Player Model" ), Category( "idTech3" ), Icon( "accessibility_new" )]
-public sealed class Q3PlayerModel : Component
+public sealed class Q3PlayerModel : Component, Component.IDamageable.IEvents
 {
 	[Property] public string Game { get; set; }
 	[Property] public string Character { get; private set; }
@@ -82,6 +82,72 @@ public sealed class Q3PlayerModel : Component
 			animator.Held = folder is null ? null : $"models/weapons2/{folder}/{folder}.md3";
 		}
 		else animator.Held = null;
+	}
+
+	protected override void OnFixedUpdate()
+	{
+		if ( Dressed ) FallScream();
+	}
+
+	/// <summary>One of the character's own sounds, at the player.</summary>
+	void Voice( string name )
+	{
+		if ( _body.GetComponent<BotAnimator>() is not { Folder: { } folder } || GameData.Find( Game ) is not { } data ) return;
+		var path = $"sound/player/{folder[(folder.LastIndexOf( '/' ) + 1)..]}/{name}.wav";
+		Effects.Play( Game, data.Fs.Exists( path ) ? path : $"sound/player/sarge/{name}.wav", WorldPosition );
+	}
+
+	float _lastZ;
+	bool _screamed;
+	TimeUntil _nextScreamLook;
+
+	/// <summary>Falling fast with no floor close below: the scream, as bots do on maps without pit speakers.</summary>
+	void FallScream()
+	{
+		float dz = Time.Delta > 0 ? (WorldPosition.z - _lastZ) / Time.Delta : 0;
+		_lastZ = WorldPosition.z;
+		if ( dz > -80 ) { _screamed = false; return; }
+		if ( _screamed || dz > -300 || !_nextScreamLook ) return;
+		_nextScreamLook = 0.1f;
+		if ( Scene.GetAllComponents<Speaker>().Any( s => s.CharacterSound?.StartsWith( "falling" ) == true ) ) return;
+		if ( Scene.Trace.Ray( WorldPosition, WorldPosition + Vector3.Down * 400 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "npc", "player", "trigger" ).Run().Hit ) return;
+		_screamed = true;
+		Voice( "falling1" );
+	}
+
+	const float GibHealth = -40;
+
+	/// <summary>
+	/// The player is dying: the character falls with its own death animation and stays for a while, or, when the
+	/// blow took them below -40, bursts into gibs. The framework's own ragdoll is not made.
+	/// </summary>
+	void IDamageable.IEvents.OnDying( IDamageable.DyingEvent e )
+	{
+		if ( e.Victim != GameObject || !Dressed || _body.GetComponent<BotAnimator>() is not { } animator ) return;
+		e.CreateRagdoll = false;
+
+		float health = 0;
+		foreach ( var c in GameObject.Components.GetAll() )
+			if ( Sandbox.Game.TypeLibrary.GetType( c.GetType() )?.GetProperty( "Health" ) is { } p && p.GetValue( c ) is float h ) { health = h; break; }
+
+		var at = _body.WorldPosition;
+		if ( health <= GibHealth )
+		{
+			Effects.Gibs( Game, at + Vector3.Up * 40 );
+			return;
+		}
+
+		Voice( $"death{Sandbox.Game.Random.Int( 1, 3 )}" );
+		var corpse = Effects.Make( "q3 corpse", at, 12 );
+		corpse.WorldRotation = _body.WorldRotation;
+		var visual = new GameObject( corpse, true, "Model" ) { LocalPosition = Vector3.Up * Bot.OriginHeight };
+		var renderer = visual.AddComponent<ModelRenderer>();
+		renderer.Model = _renderer.Model;
+		renderer.MaterialGroup = _renderer.MaterialGroup;
+		var own = corpse.AddComponent<BotAnimator>();
+		own.Game = animator.Game;
+		own.Folder = animator.Folder;
+		own.Die();
 	}
 
 	protected override void OnDestroy() => Remove();

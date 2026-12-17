@@ -333,7 +333,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	}
 
 	/// <summary>One of the character's own sounds, or Sarge's where it has none.</summary>
-	void Voice( string name )
+	public void Voice( string name )
 	{
 		if ( GameData.Find( Game ) is not { } game || GetComponent<BotAnimator>()?.Folder is not { } folder ) return;
 		var path = $"sound/player/{folder[(folder.LastIndexOf( '/' ) + 1)..]}/{name}.wav";
@@ -584,6 +584,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		}
 
 		Decay();
+		FallScream();
 		if ( GetComponent<BotAnimator>() is { } animator )
 		{
 			if ( _heldFor != _weapon )
@@ -600,6 +601,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		if ( _steps is null )
 		{
 			Velocity = Vector3.Zero;
+			if ( Fall() ) { Collect(); return; }
 			Collect();
 			if ( Aggressive ) Fight();
 			if ( !Roam || Dodging || _staying || !_think || CampNow() ) return;

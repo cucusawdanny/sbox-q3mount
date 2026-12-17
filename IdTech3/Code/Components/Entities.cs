@@ -33,6 +33,14 @@ public sealed class Id3Entity : Component
 			.FirstOrDefault( e => string.Equals( e.TargetName, target, StringComparison.OrdinalIgnoreCase ) )?.GameObject;
 	}
 
+	/// <summary>A player or a bot that touched a trigger.</summary>
+	public static GameObject ActivatorOf( Collider other )
+	{
+		if ( !other.IsValid() ) return null;
+		if ( other.GameObject.Components.GetInAncestorsOrSelf<PlayerController>() is { } pc ) return pc.GameObject;
+		return other.GameObject.Components.GetInAncestorsOrSelf<Bot>() is { Alive: true } bot ? bot.GameObject : null;
+	}
+
 	public static PlayerController PlayerOf( Collider other )
 	{
 		if ( !other.IsValid() ) return null;
@@ -48,12 +56,19 @@ public sealed class Speaker : Component, IId3Usable
 	[Property] public bool Looped { get; set; }
 	[Property] public bool On { get; set; }
 	[Property] public bool AtActivator { get; set; }
+	/// <summary>A player model's own sound ("falling1.wav" for "*falling1.wav"): whoever set the speaker off sounds it.</summary>
+	[Property] public string CharacterSound { get; set; }
 
 	public void Use( GameObject activator )
 	{
 		if ( !Looped )
 		{
 			var at = AtActivator && activator.IsValid() ? activator.WorldPosition : WorldPosition;
+			if ( !string.IsNullOrEmpty( CharacterSound ) && activator.IsValid() && activator.Components.GetInAncestorsOrSelf<Bot>() is { } who )
+			{
+				who.Voice( System.IO.Path.GetFileNameWithoutExtension( CharacterSound ) );
+				return;
+			}
 			if ( Sound is not null ) Sandbox.Sound.Play( Sound, at );
 			return;
 		}
@@ -138,6 +153,12 @@ public sealed class Teleporter : Component, Component.ITriggerListener
 	void ITriggerListener.OnTriggerEnter( Collider other )
 	{
 		var pc = Id3Entity.PlayerOf( other );
+		if ( pc is null && other.IsValid() && other.GameObject.Components.GetInAncestorsOrSelf<Bot>() is { Alive: true } npc )
+		{
+			npc.Teleport( Destination, DestinationYaw );
+			if ( Sound is not null ) Sandbox.Sound.Play( Sound, Destination );
+			return;
+		}
 		if ( pc is null || pc.IsProxy ) return;
 
 		var rot = Rotation.FromYaw( DestinationYaw );
@@ -194,6 +215,14 @@ public sealed class JumpPad : Component, Component.ITriggerListener
 
 	void Push( Collider other )
 	{
+		if ( other.IsValid() && other.GameObject.Components.GetInAncestorsOrSelf<PlayerController>() is null
+			&& other.GameObject.Components.GetInAncestorsOrSelf<Bot>() is { Alive: true } npc )
+		{
+			var launch = LaunchVelocity( npc.WorldPosition );
+			if ( launch.LengthSquared > 1 ) npc.Launch( launch );
+			return;
+		}
+
 		var pc = Id3Entity.PlayerOf( other );
 		if ( pc is null || pc.IsProxy || !pc.Body.IsValid() ) return;
 
@@ -236,9 +265,9 @@ public sealed class TriggerRelay : Component, Component.ITriggerListener
 	{
 		if ( Once && _fired ) return;
 		if ( _last < Wait ) return;
-		if ( Id3Entity.PlayerOf( other ) is not { } pc ) return;
+		if ( Id3Entity.ActivatorOf( other ) is not { } who ) return;
 		_last = 0;
 		_fired = true;
-		Id3Entity.FireTargets( Scene, Target, pc.GameObject );
+		Id3Entity.FireTargets( Scene, Target, who );
 	}
 }
