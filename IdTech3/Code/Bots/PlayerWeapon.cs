@@ -43,6 +43,18 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 		_fired = 0;
 		_kick = weapon.Class is "weapon_gauntlet" or "weapon_lightning" ? 0.25f : 1;
 		Arsenal.Fire( Scene, weapon, shooter, aim.Position, aim.Forward, 1, Game );
+		if ( weapon.AmmoInventory is not null && Rounds <= 0 ) SwitchAway();
+	}
+
+	/// <summary>Out of ammunition: take up the best weapon that still has some, as the game does.</summary>
+	void SwitchAway()
+	{
+		if ( Holder?.GameObject.GetComponent<BaseInventoryComponent>() is not { } inventory ) return;
+		var next = inventory.Items.OfType<Q3PlayerWeapon>()
+			.Where( w => w != this && (w.Weapon?.AmmoInventory is null || w.Rounds > 0) )
+			.OrderByDescending( w => w.Weapon.AmmoInventory is not null ? Array.IndexOf( Arsenal.All.ToArray(), w.Weapon ) : -1 )
+			.FirstOrDefault();
+		if ( next is not null ) inventory.Switch( next, false );
 	}
 
 	/// <summary>A second copy of a weapon is just its ammunition.</summary>
@@ -57,7 +69,7 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 	}
 
 	/// <summary>Where the muzzle flash and the spinning barrel sit on a weapon model, read once from its tags.</summary>
-	sealed record ViewParts( Model Flash, Model Barrel, Vector3 FlashAt, Vector3 BarrelAt );
+	sealed record ViewParts( Model Flash, Model Barrel, Vector3 FlashAt, Vector3 BarrelAt, Vector3 HandAt, Rotation HandRot );
 
 	static readonly Dictionary<(string, string), ViewParts> Parts = new();
 
@@ -74,8 +86,14 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 		Model Load( string suffix ) => data.Fs.Exists( $"models/weapons2/{folder}/{folder}{suffix}.md3" )
 			? Model.Load( data.ResourcePath( $"models/weapons2/{folder}/{folder}{suffix}.md3", ".vmdl" ) ) : null;
 		var tags = Formats.Md3.Load( data.Read( body ), body );
+
+		// the game holds the gun where its hands model says, measured from the eye
+		var handFile = $"models/weapons2/{folder}/{folder}_hand.md3";
+		var hand = data.Fs.Exists( handFile ) ? Formats.Md3.Load( data.Read( handFile ), handFile ).FindTag( "tag_weapon" ) : null;
+		var handAt = hand?.Origin ?? new Vector3( 14, -6, -10 );
+		var handRot = hand is { } h ? Rotation.LookAt( h.Axis.Forward, h.Axis.Up ) : Rotation.Identity;
 		var parts = new ViewParts( Load( "_flash" ), Load( "_barrel" ),
-			tags.FindTag( "tag_flash" )?.Origin ?? new Vector3( 30, 0, 0 ), tags.FindTag( "tag_barrel" )?.Origin ?? default );
+			tags.FindTag( "tag_flash" )?.Origin ?? new Vector3( 30, 0, 0 ), tags.FindTag( "tag_barrel" )?.Origin ?? default, handAt, handRot );
 		return Parts[(game, className)] = parts;
 	}
 
@@ -117,15 +135,19 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 		// the gun drops back with each shot and eases forward again; it sways more when walking
 		_kick = MathF.Max( 0, _kick - Time.Delta * 7 );
 		float raise = MathF.Min( 1, _raised / 0.3f );
-		var offset = new Vector3(
-			14 - _kick * 3.5f,
-			-6 + MathF.Sin( t * 6 ) * 0.5f * walk,
-			-10 + MathF.Sin( t * 1.4f ) * 0.15f + MathF.Abs( MathF.Sin( t * 6 ) ) * 0.6f * walk - (1 - raise) * 14 );
-		_view.WorldPosition = camera.PointToWorld( offset );
-		_view.WorldRotation = camera.Rotation * Rotation.FromPitch( _kick * -2.5f + (1 - raise) * 25 );
+		var hand = _parts?.HandAt ?? new Vector3( 14, -6, -10 );
+		var offset = hand + new Vector3(
+			-_kick * 3.5f,
+			MathF.Sin( t * 6 ) * 0.5f * walk,
+			MathF.Sin( t * 1.4f ) * 0.15f + MathF.Abs( MathF.Sin( t * 6 ) ) * 0.6f * walk - (1 - raise) * 14 );
+		// the game draws its gun for a 90 degree view; a narrower one would magnify it, so it is made smaller and nearer to look the same
+		float fit = MathF.Tan( Scene.Camera.FieldOfView * MathF.PI / 360 );
+		_view.WorldScale = fit;
+		_view.WorldPosition = camera.PointToWorld( offset * fit );
+		_view.WorldRotation = camera.Rotation * Rotation.FromPitch( _kick * -2.5f + (1 - raise) * 25 ) * (_parts?.HandRot ?? Rotation.Identity);
 
 		// the flash is a model that shows for a moment; the barrel turns while the gun fires
-		bool firing = _fired < 0.12f;
+		bool firing = _fired < 0.05f;
 		if ( _flash.IsValid() ) _flash.Enabled = firing && _parts?.Flash is not null;
 		if ( _barrel.IsValid() && _parts?.Barrel is not null )
 		{
