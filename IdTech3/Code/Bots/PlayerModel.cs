@@ -11,6 +11,10 @@ public sealed class Q3PlayerModel : Component
 	[Property] public string Character { get; private set; }
 
 	GameObject _body;
+
+	/// <summary>Whether a Quake III body is on.</summary>
+	public bool Dressed => _body.IsValid();
+
 	ModelRenderer _renderer;
 	readonly List<SkinnedModelRenderer> _hidden = [];
 
@@ -69,7 +73,7 @@ public sealed class Q3PlayerModel : Component
 		// the body faces where the player looks, and is not drawn from inside its own head
 		_body.WorldRotation = Rotation.FromYaw( player.EyeAngles.yaw );
 		if ( _renderer.IsValid() )
-			_renderer.Enabled = player.IsProxy || (Scene.Camera.WorldPosition - player.EyePosition).Length > 24;
+			_renderer.Enabled = player.IsProxy || player.ThirdPerson || (Scene.Camera.WorldPosition - player.EyePosition).Length > 24;
 
 		var animator = _body.GetComponent<BotAnimator>();
 		if ( GetComponent<BaseInventoryComponent>()?.ActiveItem is Q3PlayerWeapon weapon )

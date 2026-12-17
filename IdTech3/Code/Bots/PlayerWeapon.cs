@@ -1,6 +1,10 @@
 namespace IdTech3;
 
-/// <summary>A Quake III weapon in a player's hands, with the game's own numbers, sounds and models.</summary>
+/// <summary>
+/// A Quake III weapon in a player's hands, with the game's own numbers, sounds and models. The view model
+/// and the model in the player's hand are the framework's: it hides the first from walls and puts the second
+/// on the hand of whatever body the player has (the citizen's, or a Quake III character's).
+/// </summary>
 [Title( "idTech3 Weapon" ), Category( "idTech3" ), Icon( "rocket" )]
 public sealed class Q3PlayerWeapon : BaseCombatWeapon
 {
@@ -10,11 +14,13 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 	/// <summary>Ammo held for this weapon.</summary>
 	[Property, Sync] public int Rounds { get; set; }
 
-	GameObject _view, _flash, _barrel;
-	ViewParts _parts;
+	/// <summary>The model lying on the floor; it is hidden while someone holds the weapon.</summary>
+	[Property] public ModelRenderer Pickup { get; set; }
+
 	TimeSince _fired = 10, _raised, _dry = 10;
 	float _kick, _spin;
 	SoundHandle _hum;
+	GameObject _seenView;
 
 	public Q3Weapon Weapon => Arsenal.All.FirstOrDefault( w => w.Class == ClassName );
 
@@ -68,40 +74,16 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 		return false;
 	}
 
-	/// <summary>Where the muzzle flash and the spinning barrel sit on a weapon model, read once from its tags.</summary>
-	sealed record ViewParts( Model Flash, Model Barrel, Vector3 FlashAt, Vector3 BarrelAt, Vector3 HandAt, Rotation HandRot );
-
-	static readonly Dictionary<(string, string), ViewParts> Parts = new();
-
-	static ViewParts PartsOf( string game, string className )
+	protected override void OnEnabled()
 	{
-		if ( Parts.TryGetValue( (game, className), out var known ) ) return known;
-		Parts[(game, className)] = null;
-		if ( GameData.Find( game ) is not { } data ) return null;
-
-		var folder = Bot.WeaponFolder( className );
-		var body = $"models/weapons2/{folder}/{folder}.md3";
-		if ( !data.Fs.Exists( body ) ) return null;
-
-		Model Load( string suffix ) => data.Fs.Exists( $"models/weapons2/{folder}/{folder}{suffix}.md3" )
-			? Model.Load( data.ResourcePath( $"models/weapons2/{folder}/{folder}{suffix}.md3", ".vmdl" ) ) : null;
-		var tags = Formats.Md3.Load( data.Read( body ), body );
-
-		// the game holds the gun where its hands model says, measured from the eye
-		var handFile = $"models/weapons2/{folder}/{folder}_hand.md3";
-		var hand = data.Fs.Exists( handFile ) ? Formats.Md3.Load( data.Read( handFile ), handFile ).FindTag( "tag_weapon" ) : null;
-		var handAt = hand?.Origin ?? new Vector3( 14, -6, -10 );
-		var handRot = hand is { } h ? Rotation.LookAt( h.Axis.Forward, h.Axis.Up ) : Rotation.Identity;
-		var parts = new ViewParts( Load( "_flash" ), Load( "_barrel" ),
-			tags.FindTag( "tag_flash" )?.Origin ?? new Vector3( 30, 0, 0 ), tags.FindTag( "tag_barrel" )?.Origin ?? default, handAt, handRot );
-		return Parts[(game, className)] = parts;
+		base.OnEnabled();
+		if ( Pickup.IsValid() ) Pickup.Enabled = !IsHeld;
 	}
 
-	static GameObject Attach( GameObject parent, Model model, string name )
+	protected override void OnParentChanged( GameObject oldParent, GameObject newParent )
 	{
-		var part = new GameObject( parent, true, name ) { Flags = GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked };
-		if ( model is not null && !model.IsError ) part.AddComponent<ModelRenderer>().Model = model;
-		return part;
+		base.OnParentChanged( oldParent, newParent );
+		if ( Pickup.IsValid() ) Pickup.Enabled = !IsHeld;
 	}
 
 	/// <summary>Weapons whose idle sound the game loops while they are held.</summary>
@@ -114,97 +96,133 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 		_ => null
 	};
 
-	protected override void OnUpdate()
+	/// <summary>The game draws its gun for a 90 degree view and puts it where the hands model says, measured from the eye.</summary>
+	protected override void PlaceViewModel( CameraComponent camera, in CameraView view )
 	{
-		base.OnUpdate();
-
-		bool inHand = IsActive && !IsProxy && Holder is not null && Scene.Camera.IsValid();
-		if ( !inHand )
+		if ( !ViewModel.IsValid() || Owner is not { ThirdPerson: false } player )
 		{
-			if ( _view.IsValid() ) Hide();
+			base.PlaceViewModel( camera, view );
 			return;
 		}
 
-		if ( !_view.IsValid() ) Show();
+		if ( ViewModel != _seenView )
+		{
+			// the gun comes up from below, with the switching sound
+			_seenView = ViewModel;
+			_raised = 0;
+			Effects.Play( Game, "sound/weapons/change.wav", view.Position );
+		}
 
-		var camera = Scene.Camera.WorldTransform;
 		float t = Time.Now;
-		float speed = Holder.GameObject.GetComponentInParent<PlayerController>()?.Velocity.WithZ( 0 ).Length ?? 0;
-		float walk = MathF.Min( 1, speed / 250 );
-
-		// the gun drops back with each shot and eases forward again; it sways more when walking
+		float walk = MathF.Min( 1, player.Velocity.WithZ( 0 ).Length / 250 );
 		_kick = MathF.Max( 0, _kick - Time.Delta * 7 );
 		float raise = MathF.Min( 1, _raised / 0.3f );
-		var hand = _parts?.HandAt ?? new Vector3( 14, -6, -10 );
+
+		var hand = Parts( out var parts ) ? parts.HandAt : new Vector3( 14, -6, -10 );
 		var offset = hand + new Vector3(
 			-_kick * 3.5f,
 			MathF.Sin( t * 6 ) * 0.5f * walk,
 			MathF.Sin( t * 1.4f ) * 0.15f + MathF.Abs( MathF.Sin( t * 6 ) ) * 0.6f * walk - (1 - raise) * 14 );
-		// the game draws its gun for a 90 degree view; a narrower one would magnify it, so it is made smaller and nearer to look the same
-		float fit = MathF.Tan( Scene.Camera.FieldOfView * MathF.PI / 360 );
-		_view.WorldScale = fit;
-		_view.WorldPosition = camera.PointToWorld( offset * fit );
-		_view.WorldRotation = camera.Rotation * Rotation.FromPitch( _kick * -2.5f + (1 - raise) * 25 ) * (_parts?.HandRot ?? Rotation.Identity);
+
+		// a narrower view would magnify the gun, so it is made smaller and nearer to look the same
+		float tangent = MathF.Tan( view.FieldOfView * MathF.PI / 360 );
+		var rect = camera.ScreenRect;
+		if ( camera.FovAxis != CameraComponent.Axis.Horizontal && rect.Height > 0 ) tangent *= rect.Width / rect.Height;
+
+		var rotation = view.Rotation * Rotation.FromPitch( _kick * -2.5f + (1 - raise) * 25 ) * (Parts( out parts ) ? parts.HandRot : Rotation.Identity);
+		ViewModel.WorldTransform = new Transform( view.Position + view.Rotation * (offset * tangent), rotation, tangent );
+	}
+
+	bool Parts( out WeaponParts parts ) => (parts = WeaponParts.Of( Game, ClassName )) is not null;
+
+	protected override void OnUpdate()
+	{
+		base.OnUpdate();
+		if ( !IsActive || IsProxy || Holder is null ) 
+		{
+			if ( _hum is not null ) { _hum.Stop(); _hum = null; }
+			return;
+		}
+
+		// the first-person gun is not drawn in third person, and a Quake III body carries its own gun in its hand
+		if ( ViewModel.IsValid() ) ViewModel.Enabled = Owner is { ThirdPerson: false };
+		if ( WorldModel.IsValid() ) WorldModel.Enabled = Holder?.GameObject.GetComponent<Q3PlayerModel>() is not { Dressed: true };
 
 		// the flash is a model that shows for a moment; the barrel turns while the gun fires
-		bool firing = _fired < 0.05f;
-		if ( _flash.IsValid() ) _flash.Enabled = firing && _parts?.Flash is not null;
-		if ( _barrel.IsValid() && _parts?.Barrel is not null )
+		bool flashing = _fired < 0.05f;
+		_spin = (_spin + Time.Delta * (_fired < 0.25f ? 1400 : 0)) % 360;
+		foreach ( var model in new[] { ViewModel, WorldModel } )
 		{
-			_spin = (_spin + Time.Delta * (_fired < 0.25f ? 1400 : 0)) % 360;
-			_barrel.LocalRotation = Rotation.FromRoll( _spin );
+			if ( !model.IsValid() ) continue;
+			foreach ( var part in model.Children )
+			{
+				if ( part.Name == "flash" ) part.Enabled = flashing;
+				else if ( part.Name == "barrel" ) part.LocalRotation = Rotation.FromRoll( _spin );
+			}
 		}
 
 		var hum = HumSound;
-		if ( hum is not null && (_hum is null || !_hum.IsPlaying) ) _hum = Effects.Play( Game, hum, camera.Position );
-		if ( _hum is { IsPlaying: true } ) _hum.Position = camera.Position;
+		var ear = Scene.Camera.IsValid() ? Scene.Camera.WorldPosition : WorldPosition;
+		if ( hum is not null && (_hum is null || !_hum.IsPlaying) ) _hum = Effects.Play( Game, hum, ear );
+		if ( _hum is { IsPlaying: true } ) _hum.Position = ear;
 
 		if ( Weapon is { AmmoInventory: not null } )
 			DebugOverlay.ScreenText( new Vector2( global::Sandbox.Screen.Width - 120, global::Sandbox.Screen.Height - 60 ), Rounds.ToString(), 32 );
 	}
 
-	void Show()
-	{
-		_view = new GameObject( true, "q3 view weapon" ) { Flags = GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked };
-		if ( GetComponent<ModelRenderer>( true )?.Model is { } model ) _view.AddComponent<ModelRenderer>().Model = model;
-
-		_parts = PartsOf( Game, ClassName );
-		if ( _parts?.Flash is not null )
-		{
-			_flash = Attach( _view, _parts.Flash, "flash" );
-			_flash.LocalPosition = _parts.FlashAt;
-			_flash.Enabled = false;
-		}
-		if ( _parts?.Barrel is not null )
-		{
-			_barrel = Attach( _view, _parts.Barrel, "barrel" );
-			_barrel.LocalPosition = _parts.BarrelAt;
-		}
-
-		// the gun comes up from below, with the switching sound
-		_raised = 0;
-		Effects.Play( Game, "sound/weapons/change.wav", Scene.Camera.WorldPosition );
-	}
-
-	void Hide()
-	{
-		_view.Destroy();
-		_view = _flash = _barrel = null;
-		_hum?.Stop();
-		_hum = null;
-	}
-
-	/// <summary>A weapon that is put away is not updated again, so its view model goes with it.</summary>
 	protected override void OnDisabled()
 	{
 		base.OnDisabled();
-		if ( _view.IsValid() ) Hide();
+		_hum?.Stop();
+		_hum = null;
+	}
+}
+
+/// <summary>Where the muzzle flash, spinning barrel and hand sit on a weapon model, read once from its tags.</summary>
+sealed record WeaponParts( Model Flash, Model Barrel, Vector3 FlashAt, Vector3 BarrelAt, Vector3 HandAt, Rotation HandRot )
+{
+	static readonly Dictionary<(string, string), WeaponParts> Known = new();
+
+	public static WeaponParts Of( string game, string className )
+	{
+		if ( Known.TryGetValue( (game, className), out var known ) ) return known;
+		Known[(game, className)] = null;
+		if ( GameData.Find( game ) is not { } data ) return null;
+
+		var folder = Bot.WeaponFolder( className );
+		var body = $"models/weapons2/{folder}/{folder}.md3";
+		if ( folder is null || !data.Fs.Exists( body ) ) return null;
+
+		Model Load( string suffix ) => data.Fs.Exists( $"models/weapons2/{folder}/{folder}{suffix}.md3" )
+			? Model.Load( data.ResourcePath( $"models/weapons2/{folder}/{folder}{suffix}.md3", ".vmdl" ) ) : null;
+		var tags = Formats.Md3.Load( data.Read( body ), body );
+
+		// the game holds the gun where its hands model says, measured from the eye
+		var handFile = $"models/weapons2/{folder}/{folder}_hand.md3";
+		var hand = data.Fs.Exists( handFile ) ? Formats.Md3.Load( data.Read( handFile ), handFile ).FindTag( "tag_weapon" ) : null;
+		return Known[(game, className)] = new WeaponParts( Load( "_flash" ), Load( "_barrel" ),
+			tags.FindTag( "tag_flash" )?.Origin ?? new Vector3( 30, 0, 0 ), tags.FindTag( "tag_barrel" )?.Origin ?? default,
+			hand?.Origin ?? new Vector3( 14, -6, -10 ), hand is { } h ? Rotation.LookAt( h.Axis.Forward, h.Axis.Up ) : Rotation.Identity );
 	}
 
-	protected override void OnDestroy()
+	/// <summary>The flash and the barrel as children of a weapon model, for the weapon to switch and turn.</summary>
+	public void Dress( GameObject model, bool overlay )
 	{
-		base.OnDestroy();
-		if ( _view.IsValid() ) Hide();
+		void Add( string name, Model what, Vector3 at, bool shown )
+		{
+			if ( what is null || what.IsError ) return;
+			var part = new GameObject( model, shown, name ) { LocalPosition = at };
+			var renderer = part.AddComponent<ModelRenderer>();
+			renderer.Model = what;
+			if ( overlay )
+			{
+				renderer.RenderOptions.Game = false;
+				renderer.RenderOptions.Overlay = true;
+			}
+			part.Enabled = shown;
+		}
+		Add( "flash", Flash, FlashAt, false );
+		Add( "barrel", Barrel, BarrelAt, true );
 	}
 }
 
@@ -212,6 +230,50 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 sealed class Q3WeaponPrefab( GameData game, Q3Weapon weapon, string model ) : ResourceLoader<IdTech3Mount>
 {
 	PrefabFile _prefab;
+
+	protected override ResourceLoader ResolveChild( string name, out ResourceType type )
+	{
+		type = ResourceType.PrefabFile;
+		return name is "view.prefab" or "held.prefab" ? new Presentation( game, weapon, name == "view.prefab" ) : null;
+	}
+
+	/// <summary>How a hand holds each weapon.</summary>
+	static string Hold( Q3Weapon weapon ) => weapon.Class switch
+	{
+		"weapon_gauntlet" => WeaponHolds.Pistol,
+		"weapon_shotgun" => WeaponHolds.Shotgun,
+		"weapon_grenadelauncher" or "weapon_rocketlauncher" or "weapon_bfg" => WeaponHolds.Shoulder,
+		_ => WeaponHolds.Rifle
+	};
+
+	/// <summary>The weapon on the hand of a body, or in front of the eyes.</summary>
+	sealed class Presentation( GameData game, Q3Weapon weapon, bool view ) : ResourceLoader<IdTech3Mount>
+	{
+		protected override object Load()
+		{
+			var folder = Bot.WeaponFolder( weapon.Class );
+			if ( WeaponParts.Of( game.Key, weapon.Class ) is not { } parts
+				|| Model.Load( game.ResourcePath( $"models/weapons2/{folder}/{folder}.md3", ".vmdl" ) ) is not { IsError: false } model ) return null;
+
+			var builder = new PrefabBuilder().WithName( Path );
+			using ( builder.Scope() )
+			{
+				Sandbox.Game.ActiveScene.Enabled = false;
+				var go = new GameObject( true, view ? "View model" : "Held model" );
+				var renderer = go.AddComponent<ModelRenderer>();
+				renderer.Model = model;
+				if ( view )
+				{
+					renderer.RenderOptions.Game = false;
+					renderer.RenderOptions.Overlay = true;
+				}
+				parts.Dress( go, view );
+				var presentation = go.AddComponent<BaseWeaponModel>();
+				presentation.TracerEffect = null;
+			}
+			return builder.Create();
+		}
+	}
 
 	public static void Register( MountContext context, GameData game )
 	{
@@ -241,6 +303,11 @@ sealed class Q3WeaponPrefab( GameData game, Q3Weapon weapon, string model ) : Re
 			var renderer = root.AddComponent<ModelRenderer>();
 			renderer.Model = Model.Load( path );
 			var item = root.AddComponent<Q3PlayerWeapon>();
+			item.Pickup = renderer;
+			item.ViewModelPrefab = GameObject.GetPrefab( $"{Path}/view.prefab" );
+			item.WorldModelPrefab = GameObject.GetPrefab( $"{Path}/held.prefab" );
+			item.HoldType = Hold( weapon );
+			item.Handedness = weapon.Class == "weapon_gauntlet" ? BaseCombatWeapon.WeaponHandedness.Right : BaseCombatWeapon.WeaponHandedness.Both;
 			item.ClassName = weapon.Class;
 			item.Game = game.Key;
 			item.Rounds = weapon.Loaded;
