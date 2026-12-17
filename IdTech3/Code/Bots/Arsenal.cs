@@ -57,7 +57,7 @@ public static class Arsenal
 	];
 
 	/// <summary>
-	/// The lightning gun's firing sound is one long sample that the game loops for as long as the trigger is held: started once,
+	/// The lightning gun: its fire sound plays once as the beam starts and its hum loops while the trigger is held: started once,
 	/// kept going by each shot, and cut a moment after the last one.
 	/// </summary>
 	static readonly Dictionary<Guid, (SoundHandle Handle, float Until)> Buzz = new();
@@ -70,7 +70,10 @@ public static class Arsenal
 			Buzz[owner.Id] = (held.Handle, RealTime.Now + 0.15f);
 			return;
 		}
-		if ( Effects.Play( game, sound, at ) is not { } handle ) return;
+		// as in the game: the fire sound once as the beam starts, then the hum loops for as long as the trigger is held
+		var starting = !Buzz.ContainsKey( owner.Id );
+		if ( starting ) Effects.Play( game, sound, at );
+		if ( Effects.Play( game, "sound/weapons/lightning/lg_hum.wav", at ) is not { } handle ) return;
 		Buzz[owner.Id] = (handle, RealTime.Now + 0.15f);
 		_ = ReleaseBuzz( owner.Id );
 	}

@@ -91,7 +91,7 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 	/// <summary>Weapons whose idle sound the game loops while they are held.</summary>
 	string HumSound => ClassName switch
 	{
-		"weapon_lightning" => "sound/weapons/lightning/lg_hum.wav",
+		"weapon_lightning" => "sound/weapons/melee/fsthum.wav", // its ready hum; lg_hum is the firing loop
 		"weapon_railgun" => "sound/weapons/railgun/rg_hum.wav",
 		"weapon_gauntlet" => "sound/weapons/melee/fsthum.wav",
 		"weapon_bfg" => "sound/weapons/bfg/bfg_hum.wav",
