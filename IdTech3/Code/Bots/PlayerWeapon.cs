@@ -18,6 +18,7 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 	[Property] public ModelRenderer Pickup { get; set; }
 
 	TimeSince _fired = 10, _raised, _dry = 10;
+	TimeUntil _ready;
 	float _kick, _spin;
 	SoundHandle _hum;
 	GameObject _seenView;
@@ -27,7 +28,7 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 	public override bool CanPrimaryAttack()
 	{
 		if ( Weapon is not { } w ) return false;
-		if ( w.AmmoInventory is null || Rounds > 0 ) return true;
+		if ( w.AmmoInventory is null || Rounds > 0 ) return _ready; // fire-rate cooldown
 
 		// click of an empty gun
 		if ( _dry > 0.5f && !IsProxy )
@@ -43,6 +44,7 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 		if ( Weapon is not { } weapon || !CanPrimaryAttack() ) return;
 
 		SetNextPrimaryFire( weapon.Interval );
+		_ready = weapon.Interval;
 		if ( weapon.AmmoInventory is not null ) Rounds--;
 		var aim = AimRay;
 		var shooter = Holder?.GameObject ?? GameObject.Root;

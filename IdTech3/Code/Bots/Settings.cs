@@ -21,7 +21,7 @@ public static class Q3Settings
 	{
 		if ( Overrides.TryGetValue( name, out var forced ) ) return forced;
 		// the console is asked twice a second at most
-		if ( Cache.TryGetValue( name, out var known ) && Time.Now - known.At < 0.5f ) return known.Value;
+		if ( Cache.TryGetValue( name, out var known ) && Time.Now - known.At is >= 0 and < 0.5f ) return known.Value; // time starts over with a new scene: an older stamp is stale
 		var value = ConsoleSystem.GetValue( name, null );
 		Cache[name] = (value, Time.Now);
 		return value ?? fallback;
@@ -40,12 +40,8 @@ public static class Q3Settings
 		_ => fallback
 	};
 
-	/// <summary>
-	/// Bots do not see or hear this object: the notarget command tags it, or the console variable q3_notarget 1
-	/// makes every player start that way (a "target" tag, from the command, takes it back).
-	/// </summary>
-	public static bool Unseen( GameObject who ) =>
-		who.Tags.Has( "notarget" ) || (!who.Tags.Has( "target" ) && Flag( "q3_notarget", true ));
+	/// <summary>The sandbox's own npc_notarget switch: NPCs, bots included, ignore players while it is on.</summary>
+	public static bool Unseen( GameObject who ) => who.Components.Get<PlayerController>() is not null && Flag( "npc_notarget", false );
 
 	// bots
 	/// <summary>Skill of a bot added without one, 1 to 5.</summary>

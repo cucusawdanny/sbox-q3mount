@@ -63,9 +63,6 @@ public static class Q3Options
 	[ConVar( "q3_volume", ConVarFlags.Saved, Help = "Loudness of weapons, bots and map sounds, 0 to 1" )]
 	public static float Volume { get; set; } = 0.25f;
 
-	[ConVar( "q3_notarget", ConVarFlags.None, Help = "Bots do not see or hear the player while the mount is being playtested (the notarget command toggles it)" )]
-	public static bool NoTarget { get; set; } = true;
-
 	[ConVar( "q3_gibs", ConVarFlags.Saved, Help = "Bodies burst into gibs" )]
 	public static bool Gibs { get; set; } = true;
 }

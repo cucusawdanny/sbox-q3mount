@@ -13,17 +13,6 @@ public sealed partial class Q3Match
 
 	static PlayerController LocalPlayer => Current?.GetAllComponents<PlayerController>().FirstOrDefault( p => !p.IsProxy );
 
-	/// <summary>notarget: bots stop seeing and hearing you (the cheat of the same name). Again to switch it off.</summary>
-	[ConCmd( "notarget" )]
-	public static void NoTarget()
-	{
-		if ( LocalPlayer is not { } player ) return;
-		bool on = !Q3Settings.Unseen( player.GameObject );
-		player.GameObject.Tags.Set( "notarget", on );
-		player.GameObject.Tags.Set( "target", !on );
-		Current?.GetAllComponents<Q3Match>().FirstOrDefault()?.Say( on ? "notarget ON" : "notarget OFF" );
-	}
-
 	/// <summary>q3_say hello there: the bots hear it and one answers, from the chat files.</summary>
 	[ConCmd( "q3_say" )]
 	public static void PlayerSays( string text = "" )
