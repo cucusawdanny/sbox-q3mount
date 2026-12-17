@@ -106,7 +106,7 @@ public sealed partial class Bot
 	/// <summary>A shot was fired: an alert bot turns towards it, and a bold one goes to see.</summary>
 	public void Hear( GameObject shooter )
 	{
-		if ( IsProxy || !Alive || !Aggressive || !_nextHear || _enemy.IsValid() || shooter == GameObject || shooter.Tags.Has( "notarget" ) ) return;
+		if ( IsProxy || !Alive || !Aggressive || !_nextHear || _enemy.IsValid() || shooter == GameObject || Q3Settings.Unseen( shooter ) ) return;
 		if ( Match.Teams && shooter.GetComponent<Bot>() is { } friend && friend.Team == Team ) return;
 
 		var heading = shooter.WorldPosition - WorldPosition;

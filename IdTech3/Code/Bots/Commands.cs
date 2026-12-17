@@ -18,8 +18,9 @@ public sealed partial class Q3Match
 	public static void NoTarget()
 	{
 		if ( LocalPlayer is not { } player ) return;
-		bool on = !player.GameObject.Tags.Has( "notarget" );
+		bool on = !Q3Settings.Unseen( player.GameObject );
 		player.GameObject.Tags.Set( "notarget", on );
+		player.GameObject.Tags.Set( "target", !on );
 		Current?.GetAllComponents<Q3Match>().FirstOrDefault()?.Say( on ? "notarget ON" : "notarget OFF" );
 	}
 

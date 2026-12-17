@@ -7,6 +7,9 @@ sealed class BotPrefab( GameData game, string name, string model, string script 
 {
 	PrefabFile _prefab;
 
+	/// <summary>The spawn menu's picture of this bot, when the game has an icon for it.</summary>
+	string Icon { get; set; }
+
 	/// <summary>Register every bot of the game's roster that has a player model.</summary>
 	public static void Register( MountContext context, GameData game, IReadOnlyList<string> files )
 	{
@@ -24,13 +27,25 @@ sealed class BotPrefab( GameData game, string name, string model, string script 
 			if ( !fields.TryGetValue( "name", out var name ) || !fields.TryGetValue( "model", out var model ) || !fields.TryGetValue( "aifile", out var ai ) )
 				continue;
 			var lower = $"models/players/{model.Split( '/' )[0].ToLowerInvariant()}/lower.md3";
-			if ( !seen.Add( name ) || !game.Fs.Exists( lower ) )
+			// the assembled player model is only registered when all three parts exist; a bot without it would spawn as an error model
+			var parts = $"models/players/{model.Split( '/' )[0].ToLowerInvariant()}";
+			if ( !seen.Add( name ) || !game.Fs.Exists( lower ) || !game.Fs.Exists( $"{parts}/upper.md3" ) || !game.Fs.Exists( $"{parts}/head.md3" ) )
 				continue;
 			// a mod directory sees the base game's bots too: list only the ones it brings itself, or each would be spawnable twice
 			if ( !game.IsBase && game.OwnerDir( lower ) != game.Dir )
 				continue;
 
 			var prefab = new BotPrefab( game, name, model.ToLowerInvariant(), PathUtil.Normalize( $"botfiles/{ai}" ) );
+			// the character's own icon, drawn flat, in place of a render of the model
+			var folderName = model.Split( '/' )[0].ToLowerInvariant();
+			var skinName = model.Contains( '/' ) ? model.Split( '/' )[1].ToLowerInvariant() : "default";
+			var icon = game.FindImage( $"models/players/{folderName}/icon_{skinName}" ) ?? game.FindImage( $"models/players/{folderName}/icon_default" );
+			if ( icon is not null )
+			{
+				var key = $"{game.Dir}/icons/bots/{name.ToLowerInvariant()}";
+				context.Add( ResourceType.Model, key, new IconModelLoader( game, PathUtil.StripExtension( icon ) ) );
+				prefab.Icon = $"mount://{game.Ident}/{key}.vmdl";
+			}
 			prefab.Tags.Add( "npc" );
 			context.Add( ResourceType.PrefabFile, $"entities/npcs/{game.Dir}_{name.ToLowerInvariant()}.prefab", prefab );
 		}
@@ -45,7 +60,7 @@ sealed class BotPrefab( GameData game, string name, string model, string script 
 			path = $"mount://{game.Ident}/{owner}/{folder}/player.vmdl";
 
 		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", name )
-			.WithMetadata( "Group", Host.Title ).WithMetadata( "PreviewModel", path );
+			.WithMetadata( "Group", Host.Title ).WithMetadata( "PreviewModel", Icon ?? path );
 		using ( builder.Scope() )
 		{
 			Game.ActiveScene.Enabled = false;

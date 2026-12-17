@@ -458,7 +458,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		}
 		foreach ( var p in Scene.GetAllComponents<PlayerController>() )
 		{
-			if ( p.GameObject.Tags.Has( "notarget" ) ) continue;
+			if ( Q3Settings.Unseen( p.GameObject ) ) continue;
 			float d = (p.WorldPosition - WorldPosition).LengthSquared;
 			if ( d < range ) Seen.Add( (d, p) );
 		}
@@ -484,7 +484,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		if ( _nextLook )
 		{
 			_nextLook = 0.3f;
-			if ( _enemy.IsValid() && _enemy.GameObject.Tags.Has( "notarget" ) ) _enemy = null;
+			if ( _enemy.IsValid() && Q3Settings.Unseen( _enemy.GameObject ) ) _enemy = null;
 			var seen = FindEnemy();
 			if ( seen != _enemy && seen is not null ) _reacted = Trait( "CHARACTERISTIC_REACTIONTIME", 1 ) * 0.4f;
 			if ( seen is null && _enemy.IsValid() && _enemy is not Bot { _dead: true } ) Chase();

@@ -13,6 +13,13 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 	/// <summary>Builds the map's sky portal room for a Skybox3D instead of the map.</summary>
 	readonly bool _skybox;
 
+	/// <summary>The map's own picture from the game's levelshots, the one its menus show.</summary>
+	protected override Texture GetThumbnail()
+	{
+		var name = System.IO.Path.GetFileNameWithoutExtension( _path );
+		return _game.FindImage( $"levelshots/{name}" ) is string image ? _game.CreateTexture( image ) : null;
+	}
+
 	BspFile _bsp;
 	readonly List<LightmapSlot> _lightmapSlots = [];
 	readonly List<Texture> _lightmapPages = [];

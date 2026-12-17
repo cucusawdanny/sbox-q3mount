@@ -40,6 +40,13 @@ public static class Q3Settings
 		_ => fallback
 	};
 
+	/// <summary>
+	/// Bots do not see or hear this object: the notarget command tags it, or the console variable q3_notarget 1
+	/// makes every player start that way (a "target" tag, from the command, takes it back).
+	/// </summary>
+	public static bool Unseen( GameObject who ) =>
+		who.Tags.Has( "notarget" ) || (!who.Tags.Has( "target" ) && Flag( "q3_notarget", true ));
+
 	// bots
 	/// <summary>Skill of a bot added without one, 1 to 5.</summary>
 	public static int Skill => Math.Clamp( (int)Number( "q3_skill", 3 ), 1, 5 );

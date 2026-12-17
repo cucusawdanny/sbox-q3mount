@@ -8,6 +8,25 @@ sealed class TextureLoader( GameData game, string path ) : ResourceLoader<IdTech
 	protected override object Load() => game.CreateTexture( path );
 }
 
+/// <summary>
+/// A flat picture standing in front of the spawn menu's camera: the game's own icon for a character, instead of a render of its model.
+/// </summary>
+sealed class IconModelLoader( GameData game, string image ) : ResourceLoader<IdTech3Mount>
+{
+	protected override object Load()
+	{
+		var surface = new ModelSurface { Name = "icon", Shader = image };
+		// 64 units square in the plane the menu's camera faces, picture's left to right along +Y
+		(float y, float z, float u, float v)[] corners = [(-32, 0, 0, 1), (32, 0, 1, 1), (32, 64, 1, 0), (-32, 64, 0, 0)];
+		foreach ( var c in corners ) surface.Vertices.Add( new ModelVertex { Position = new Vector3( 0, c.y, c.z ), Normal = Vector3.Forward, TexCoord = new Vector2( c.u, c.v ), W0 = 1 } );
+		// both faces: the importer flips winding, and which way the camera sees it is not worth betting on
+		surface.Indices.AddRange( [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2] );
+		var data = new ModelData { Name = "icon" };
+		data.Surfaces.Add( surface );
+		return ModelBuild.Build( Path, data, s => game.GetModelMaterial( s.Shader ) );
+	}
+}
+
 /// <summary>An animMap's frames as one vertical strip, shared by every stage using the same frames.</summary>
 sealed class AnimAtlasLoader( GameData game, IReadOnlyList<string> frames ) : ResourceLoader<IdTech3Mount>
 {
