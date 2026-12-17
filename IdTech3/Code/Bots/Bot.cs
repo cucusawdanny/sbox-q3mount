@@ -263,7 +263,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	}
 
 	/// <summary>Below this a body bursts, as in the game.</summary>
-	const float GibHealth = -40;
+	internal const float GibHealth = -40;
 
 	void IDamageable.OnDamage( in DamageInfo damage )
 	{
@@ -312,7 +312,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 			// the body stays where it fell, apart from the bot, which comes back at its respawn
 			if ( GetComponent<BotAnimator>() is { } animator && GetComponentInChildren<ModelRenderer>() is { } renderer )
 			{
-				_corpse = Corpse.Leave( animator, renderer, Origin, WorldRotation );
+				_corpse = Corpse.Leave( animator, renderer, Origin, WorldRotation, Health );
 				ShowBody( false );
 			}
 		}

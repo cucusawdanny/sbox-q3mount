@@ -133,6 +133,18 @@ public sealed class Missile : Component
 			}
 		}
 
+		// a lying body can be blown apart too
+		if ( Weapon.SplashRadius > 0 )
+		{
+			foreach ( var corpse in Scene.GetAllComponents<Corpse>().ToArray() )
+			{
+				if ( (IDamageable)corpse == direct ) continue;
+				float distance = (corpse.WorldPosition + Vector3.Down * 16 - at).Length;
+				if ( distance >= Weapon.SplashRadius ) continue;
+				((IDamageable)corpse).OnDamage( new DamageInfo( Weapon.SplashDamage * Scale * (1 - distance / Weapon.SplashRadius), attacker, GameObject ) );
+			}
+		}
+
 		// players are thrown by blasts too, their own included (rocket jumping)
 		if ( Weapon.SplashRadius > 0 )
 		{
