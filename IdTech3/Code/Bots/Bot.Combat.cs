@@ -162,6 +162,14 @@ public sealed partial class Bot
 				.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile", "npc" ).Run();
 			// only floor a step away counts: a lower floor is a ledge (bots strafed off q3dm1's and fell for ever)
 			open = !wall.Hit && floor.Hit && !floor.StartedSolid && MathF.Abs( floor.HitPosition.z - WorldPosition.z ) <= 18;
+			// and floor right under the feet at the new spot, not only a little way beyond it (Visor strafed off q3dm1's
+			// ledges, standing out over the edge)
+			if ( open )
+			{
+				var under = Scene.Trace.Ray( next + Vector3.Up * 24, next - Vector3.Up * 24 )
+					.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile", "npc" ).Run();
+				open = under.Hit && !under.StartedSolid && MathF.Abs( under.HitPosition.z - WorldPosition.z ) <= 18;
+			}
 		}
 		if ( !open )
 		{

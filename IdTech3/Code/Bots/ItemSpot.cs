@@ -11,6 +11,12 @@ public sealed class ItemSpot : Component
 	/// <summary>Left by someone who died: taken once, and gone after a while.</summary>
 	[Property] public bool Dropped { get; set; }
 
+	/// <summary>Hangs in the air where the map put it (spawnflags 1).</summary>
+	[Property] public bool Suspended { get; set; }
+
+	/// <summary>The map's own respawn time for this item ("wait"), 0 for the game's default.</summary>
+	[Property] public float Wait { get; set; }
+
 	protected override void OnEnabled() => Registry<ItemSpot>.Add( this );
 	protected override void OnDisabled() => Registry<ItemSpot>.Remove( this );
 
@@ -20,7 +26,7 @@ public sealed class ItemSpot : Component
 	/// <summary>Quake III lets an item fall to the floor when the map starts: it rests 15 units up, the half height of its box.</summary>
 	protected override void OnStart()
 	{
-		if ( Dropped || _settled ) return;
+		if ( Dropped || Suspended || _settled ) return;
 		_settled = true;
 		var from = WorldPosition;
 		var hit = Scene.Trace.Box( BBox.FromPositionAndSize( Vector3.Zero, 30 ), from, from + Vector3.Down * 4096 )
@@ -54,7 +60,7 @@ public sealed class ItemSpot : Component
 	public float SecondsLeft => _taken ? MathF.Max( 0, _back.Relative ) : 0;
 
 	/// <summary>Quake III's respawn times in seconds.</summary>
-	float RespawnTime => Q3Settings.ItemRespawnTime > 0 ? Q3Settings.ItemRespawnTime : ClassName switch
+	float RespawnTime => Q3Settings.ItemRespawnTime > 0 ? Q3Settings.ItemRespawnTime : Wait > 0 ? Wait : ClassName switch
 	{
 		_ when ClassName.StartsWith( "weapon_" ) => 5,
 		_ when ClassName.StartsWith( "ammo_" ) => 40,

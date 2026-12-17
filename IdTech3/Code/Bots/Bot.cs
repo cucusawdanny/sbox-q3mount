@@ -401,11 +401,36 @@ public sealed partial class Bot : Component, Component.IDamageable
 		var other => other
 	};
 
-	/// <summary>A characteristic from the bot's character file at the nearest skill level it defines.</summary>
+	/// <summary>
+	/// A number from the bot's character, as the game builds one: the character file's skill 1, 4 and 5 blocks, a value a
+	/// block lacks taken from default_c.c at that skill, and skills 2 and 3 blended between skill 1 and 4 (BotLoadCharacter,
+	/// BotInterpolateCharacters). The nearest block alone made Xaero's skill 3 shotgun 0.6 and Sarge's 0.8.
+	/// </summary>
 	float Trait( string name, float fallback )
 	{
-		if ( Text( name ) is { } text && float.TryParse( text, System.Globalization.CultureInfo.InvariantCulture, out var v ) ) return v;
-		return fallback;
+		float? At( int skill ) => Block( name, skill ) is { } t && float.TryParse( t, System.Globalization.CultureInfo.InvariantCulture, out var v ) ? v : null;
+		float s = Math.Clamp( (float)Skill, 1, 5 );
+		var (lo, hi) = s <= 4 ? (1, 4) : (4, 5);
+		float t = (s - lo) / (hi - lo);
+		var a = At( lo );
+		var b = At( hi );
+		if ( a is null && b is null ) return Text( name ) is { } text && float.TryParse( text, System.Globalization.CultureInfo.InvariantCulture, out var n ) ? n : fallback;
+		return MathX.Lerp( a ?? b.Value, b ?? a.Value, t );
+	}
+
+	BotScript _default;
+
+	/// <summary>One skill block's text for a characteristic: the character's own, else default_c.c's.</summary>
+	string Block( string name, int skill )
+	{
+		if ( Text( name ) is null && _character is null ) return null;
+		if ( _character is not null && _character.Constants.TryGetValue( name, out var key ) && int.TryParse( key.ToString(), out var index ) )
+		{
+			if ( _character.Skills.TryGetValue( skill, out var own ) && own.GetValueOrDefault( index ) is { } mine ) return mine;
+			if ( _default is null && GameData.Find( Game ) is { } game ) _default = BotFileReader.Load( game.Fs.ReadText, "botfiles/bots/default_c.c" );
+			if ( _default is not null && _default.Skills.TryGetValue( skill, out var basic ) && basic.GetValueOrDefault( index ) is { } theirs ) return theirs;
+		}
+		return null;
 	}
 
 	string Text( string name )
@@ -527,6 +552,14 @@ public sealed partial class Bot : Component, Component.IDamageable
 		// skilled bots lead their missiles
 		if ( _weapon.Speed > 0 && _enemy is Bot other && Trait( "CHARACTERISTIC_AIM_SKILL", 0.5f ) > 0.4f )
 			target += other.Velocity * ((target - eye).Length / _weapon.Speed);
+		// as the game's skilled bots with a splash weapon: aim at the floor under an enemy standing on it
+		if ( _weapon.SplashRadius > 0 && _weapon.Speed > 0 && !_weapon.Lobbed && Trait( "CHARACTERISTIC_AIM_SKILL", 0.5f ) > 0.5f )
+		{
+			var feet = target - Vector3.Up * 32;
+			var under = Scene.Trace.Ray( feet + Vector3.Up * 4, feet - Vector3.Up * 16 ).WithoutTags( "npc", "player", "trigger", "missile" ).Run();
+			var clear = Scene.Trace.Ray( eye, feet ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "npc", "player", "trigger", "missile" ).Run();
+			if ( under.Hit && !clear.Hit ) target = feet;
+		}
 		if ( _weapon.Lobbed )
 		{
 			float time = (target - eye).Length / _weapon.Speed;
@@ -556,8 +589,15 @@ public sealed partial class Bot : Component, Component.IDamageable
 		// target is inside its weapon's field of view; the turn lag (VIEW_FACTOR, VIEW_MAXCHANGE) is what makes weak bots
 		// miss what moves
 		var looking = Rotation.From( Rotation.LookAt( aim ).Pitch(), facing, 0 ).Forward;
-		float error = (1 - Accuracy) * 0.08f;
-		aim = (looking + Vector3.Random * error).Normal;
+		// the game's bot aim error: the aim point is off by up to 20 units across, and below 0.8 accuracy the direction is
+		// off on each axis, both times (1 - accuracy) for this weapon (the old 0.08 made the machinegun deadly)
+		float miss = 1 - Accuracy;
+		float distance = MathF.Max( 1, (target - eye).Length );
+		var off = new Vector3( Sandbox.Game.Random.Float( -1, 1 ), Sandbox.Game.Random.Float( -1, 1 ), 0 ) * (20 * miss / distance);
+		aim = (looking + off).Normal;
+		// tuned against real Quake 3 matches: a 0.3 wobble below 0.8 accuracy cut q3dm1's frag rate to 57% of the game's
+		if ( Accuracy < 0.75f )
+			aim = (aim + new Vector3( Sandbox.Game.Random.Float( -1, 1 ), Sandbox.Game.Random.Float( -1, 1 ), Sandbox.Game.Random.Float( -1, 1 ) ) * (0.15f * miss)).Normal;
 		Fire( eye, aim );
 	}
 

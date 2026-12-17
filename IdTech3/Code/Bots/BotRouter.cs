@@ -19,6 +19,15 @@ public sealed class AasRouter( AasFile aas ) : IBotRouter
 {
 	public (List<BotStep> Steps, float Seconds)? Route( Vector3 from, Vector3 to, bool tricks = false )
 	{
+		// an item hanging in the air (q3dm17's shards over the void) has no area of its own: the game's bots take it
+		// in flight, off the jump pad whose throw passes through it
+		if ( aas.AreaAt( StandingPoint( to ) ) == 0 && ThrownThrough( to ) is { } pad )
+		{
+			if ( Route( from, pad.Start, tricks ) is not { } run ) return null;
+			run.Steps.Add( new BotStep( AasTravel.JumpPad, pad.End, pad.Time ) );
+			return (run.Steps, run.Seconds + pad.Time / 100f);
+		}
+
 		from = StandingPoint( from );
 		if ( Entry( from ) is not { } start ) return null;
 		to = StandingPoint( to );
@@ -40,6 +49,28 @@ public sealed class AasRouter( AasFile aas ) : IBotRouter
 		seconds += (to - at).Length / 320;
 		steps.Add( new BotStep( AasTravel.Walk, to, 0 ) );
 		return (steps, seconds);
+	}
+
+	/// <summary>The jump pad whose flight (as the bots fly it: a 96 unit arc over the straight line) passes the item.</summary>
+	AasReach? ThrownThrough( Vector3 item )
+	{
+		AasReach? best = null;
+		float bestMiss = 40;
+		foreach ( var r in aas.Reachability )
+		{
+			if ( r.Travel != AasTravel.JumpPad ) continue;
+			for ( int i = 1; i < 24; i++ )
+			{
+				float p = i / 24f;
+				var at = Vector3.Lerp( r.Start, r.End, p ) + Vector3.Up * (96 * 4 * p * (1 - p));
+				var miss = item - at;
+				// as a bot's pickup reach: 36 across, 56 up or down
+				if ( MathF.Abs( miss.z ) > 56 ) continue;
+				float across = miss.WithZ( 0 ).Length;
+				if ( across < bestMiss ) { bestMiss = across; best = r; }
+			}
+		}
+		return best;
 	}
 
 	/// <summary>

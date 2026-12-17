@@ -126,6 +126,10 @@ sealed partial class MapLoader
 			var marker = spot.AddComponent<ItemSpot>();
 			marker.ClassName = item;
 			marker.Game = _game.Key;
+			// spawnflags 1 is SUSPENDED: it hangs where the map puts it instead of falling to the floor (q3dm17's shards)
+			marker.Suspended = int.TryParse( e.Get( "spawnflags" ), out var flags ) && (flags & 1) != 0;
+			if ( float.TryParse( e.Get( "wait" ), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wait ) && wait > 0 )
+				marker.Wait = wait;
 			ShowItem( spot, item );
 			// keep going: games whose items have their own model still draw it below
 		}
