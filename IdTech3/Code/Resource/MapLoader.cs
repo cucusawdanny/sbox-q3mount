@@ -85,6 +85,7 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 		BuildClipAndLiquids( 0, world, Vector3.Zero );
 		SetupSkyAndLighting( world );
 		if ( _globalFog is not null ) BuildGlobalFog( world );
+		BuildViewVolumes( world );
 		if ( portal is not null ) BuildSkyPortal( world, portal );
 		SpawnEntities();
 
@@ -103,7 +104,7 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 
 	ShaderDef _globalFog;
 
-	void BuildGlobalFog( GameObject world )
+	Fog BuildGlobalFog( GameObject world )
 	{
 		var fog = world.AddComponent<Fog>();
 		fog.FogEnabled = true;
@@ -116,6 +117,7 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 		var c = _globalFog.FogColor;
 		fog.Color = new Color32( ToByte( c.x ), ToByte( c.y ), ToByte( c.z ) ).ToColor( true );
 		fog.SunLightingEnabled = false;
+		return fog;
 	}
 
 	struct LightmapSlot

@@ -15,6 +15,18 @@ public sealed class ItemSpot : Component
 	protected override void OnDisabled() => Registry<ItemSpot>.Remove( this );
 
 	TimeUntil _back;
+	bool _settled;
+
+	/// <summary>Quake III lets an item fall to the floor when the map starts: it rests 15 units up, the half height of its box.</summary>
+	protected override void OnStart()
+	{
+		if ( Dropped || _settled ) return;
+		_settled = true;
+		var from = WorldPosition;
+		var hit = Scene.Trace.Box( BBox.FromPositionAndSize( Vector3.Zero, 30 ), from, from + Vector3.Down * 4096 )
+			.WithoutTags( "npc", "player", "trigger" ).Run();
+		if ( hit.Hit && !hit.StartedSolid && hit.EndPosition.z < from.z ) WorldPosition = hit.EndPosition;
+	}
 	TimeUntil _expires = 30;
 	bool _taken;
 
@@ -33,9 +45,7 @@ public sealed class ItemSpot : Component
 		marker.Dropped = true;
 
 		var folder = Bot.WeaponFolder( className );
-		var visual = new GameObject( spot, true, "visual" );
-		visual.AddComponent<ModelRenderer>().Model = Model.Load( data.ResourcePath( $"models/weapons2/{folder}/{folder}.md3", ".vmdl" ) );
-		visual.AddComponent<ItemBob>();
+		ItemBob.Attach( spot, data, className, $"models/weapons2/{folder}/{folder}.md3" );
 	}
 
 	public bool Available => !_taken;

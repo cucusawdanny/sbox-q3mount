@@ -425,6 +425,36 @@ sealed partial class MapLoader
 	}
 
 	/// <summary>Player clip brushes, ladders and water/slime/lava volumes of a BSP model.</summary>
+	/// <summary>The liquid and fog brushes of the world, for what the camera sees from inside them.</summary>
+	void BuildViewVolumes( GameObject world )
+	{
+		var view = world.AddComponent<ViewVolumes>();
+		List<ViewVolumes.Plane> Sides( BspBrush brush )
+		{
+			var sides = new List<ViewVolumes.Plane>();
+			for ( int i = 0; i < brush.NumSides; i++ )
+			{
+				int si = brush.FirstSide + i;
+				if ( si >= 0 && si < _bsp.BrushSides.Length ) sides.Add( new() { Normal = _bsp.BrushSides[si].Normal, Distance = _bsp.BrushSides[si].Dist } );
+			}
+			return sides;
+		}
+
+		var model = _bsp.Models[0];
+		for ( int bi = model.FirstBrush; bi < model.FirstBrush + model.NumBrushes; bi++ )
+		{
+			if ( bi < 0 || bi >= _bsp.Brushes.Length ) continue;
+			int contents = ContentsOf( _bsp.Brushes[bi] );
+			if ( (contents & BspFile.ContentsSolid) == 0 && (contents & (BspFile.ContentsLava | BspFile.ContentsSlime | BspFile.ContentsWater)) != 0 )
+				view.Volumes.Add( new() { Sides = Sides( _bsp.Brushes[bi] ), Liquid = true } );
+		}
+		foreach ( var f in _bsp.Fogs )
+		{
+			if ( f.Brush < 0 || f.Brush >= _bsp.Brushes.Length || _game.Shaders.Find( f.Shader ) is not { IsFog: true } def ) continue;
+			view.Volumes.Add( new() { Sides = Sides( _bsp.Brushes[f.Brush] ), Colour = def.FogColor, Depth = def.FogDepthForOpaque } );
+		}
+	}
+
 	void BuildClipAndLiquids( int index, GameObject parent, Vector3 pivot )
 	{
 		if ( index < 0 || index >= _bsp.Models.Length ) return;

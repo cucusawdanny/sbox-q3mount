@@ -247,12 +247,8 @@ sealed partial class MapLoader
 			_itemModels.TryAdd( "item_invis", "models/powerups/instant/invis.md3" );
 		}
 
-		if ( !_itemModels.TryGetValue( className, out var model ) || ModelResource( model ) is not { } resource ) return;
-		if ( Model.Load( resource ) is not { IsError: false } loaded ) return;
-
-		var visual = new GameObject( spot, true, "item" );
-		visual.AddComponent<ModelRenderer>().Model = loaded;
-		visual.AddComponent<ItemBob>();
+		if ( !_itemModels.TryGetValue( className, out var model ) || ModelResource( model ) is null ) return;
+		ItemBob.Attach( spot, _game, className, PathUtil.Normalize( model ) );
 	}
 
 	// ------------------------------------------------------------------ sounds
