@@ -175,16 +175,7 @@ public sealed class Q3PlayerModel : Component, Component.IDamageable.IEvents
 		}
 
 		Voice( $"death{Sandbox.Game.Random.Int( 1, 3 )}" );
-		var corpse = Effects.Make( "q3 corpse", at, 12 );
-		corpse.WorldRotation = _body.WorldRotation;
-		var visual = new GameObject( corpse, true, "Model" ) { LocalPosition = Vector3.Up * Bot.OriginHeight };
-		var renderer = visual.AddComponent<ModelRenderer>();
-		renderer.Model = _renderer.Model;
-		renderer.MaterialGroup = _renderer.MaterialGroup;
-		var own = corpse.AddComponent<BotAnimator>();
-		own.Game = animator.Game;
-		own.Folder = animator.Folder;
-		own.Die();
+		Corpse.Leave( animator, _renderer, at, _body.WorldRotation );
 	}
 
 	protected override void OnDestroy() => Remove();

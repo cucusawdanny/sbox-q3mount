@@ -3,8 +3,11 @@ using IdTech3.Formats;
 namespace IdTech3;
 
 /// <summary>
-/// Plays a player model's own vertex animation by swapping in one model per frame,
-/// built from the MD3 files when first needed and shared between bots.
+/// Plays a player model's own vertex animation the way Quake III's cgame does (CG_PlayerAnimation, CG_PlayerAngles):
+/// the legs and the torso are two models, each swapped per animation frame and blended between frames
+/// (CG_RunLerpFrame), the torso riding the legs' tag_torso. The legs turn towards where the body travels and the torso
+/// towards where it looks, each swinging round at Quake III's pace (CG_SwingAngles). Frame models are built from the
+/// MD3 files when first needed and shared between bodies.
 /// </summary>
 [Title( "idTech3 Bot Animator" ), Category( "idTech3" ), Icon( "animation" )]
 public sealed class BotAnimator : Component
@@ -13,25 +16,39 @@ public sealed class BotAnimator : Component
 	/// <summary>For example "models/players/sarge".</summary>
 	[Property] public string Folder { get; set; }
 
-	static readonly Dictionary<(string, int, int, string), Model> Frames = new();
+	/// <summary>Legs frames (with their torso tag) and torso frames (with what they hold), by sub-frame.</summary>
+	static readonly Dictionary<(string, int), (Model Model, ModelTag? Tag)> LegsFrames = new();
+	static readonly Dictionary<(string, int, string), Model> TorsoFrames = new();
+	/// <summary>Legs models: a body that starts with one of these already shows split halves.</summary>
+	static readonly HashSet<Model> LegsModels = new();
 
-	/// <summary>Frame models built, and the time spent building them (for tests).</summary>
 	static float _stamp = -1;
 	static int _built;
+	/// <summary>Frame models built per update, across all bodies.</summary>
+	const int Budget = 4;
 
 	/// <summary>Poses per animation frame: the md3 frames are 15 to 20 a second, and shown as they are they step like Quake 1.</summary>
-	const int Steps = 3;
+	const int Steps = 4;
+	/// <summary>Frame models built, and the time spent building them (for tests).</summary>
 	public static int Built;
 	public static double BuiltMs;
 
 	PlayerAnimations _anims;
 	string _path;
-	ModelRenderer _renderer;
+	ModelRenderer _renderer, _upper;
+	string _skin;
+	bool _split;
 	Vector3 _last;
-	float _time;
+	Vector3 _velocity;
 	TimeUntil _attackDone;
 
-	public void Attack() => _attackDone = 0.2f;
+	public void Attack()
+	{
+		_attackDone = 0.4f;
+		_shots++;
+	}
+
+	int _shots, _shotsShown;
 
 	/// <summary>The weapon model in its hands.</summary>
 	public string Held { get; set; }
@@ -52,37 +69,53 @@ public sealed class BotAnimator : Component
 	{
 		_renderer = GetComponentInChildren<ModelRenderer>();
 		_last = WorldPosition;
+		_legsYaw = _torsoYaw = WorldRotation.Yaw();
+		if ( !_renderer.IsValid() ) return;
+		_skin = _renderer.MaterialGroup;
+		var go = new GameObject( _renderer.GameObject, true, "Upper" ) { Flags = GameObjectFlags.NotSaved };
+		_upper = go.AddComponent<ModelRenderer>();
+		_upper.Enabled = false;
+		// (a corpse made from a split body starts with its legs model)
+		_split = _renderer.Model is { } m && LegsModels.Contains( m );
 	}
+
+	protected override void OnDestroy()
+	{
+		_upper?.GameObject?.Destroy();
+	}
+
+	const int LegsWalkCr = 13, LegsWalk = 14, LegsRun = PlayerAnimations.LegsRun, LegsBack = 16, LegsJump = 18, LegsLand = 19,
+		LegsJumpB = 20, LegsLandB = 21, LegsIdle = PlayerAnimations.LegsIdle, LegsTurn = 24;
+	const int TorsoAttack = PlayerAnimations.TorsoAttack, TorsoStand = PlayerAnimations.TorsoStand;
+
+	/// <summary>cg_players.c movementOffsets, by PM movementDir (0 forward, 2 left, 4 back, 6 right).</summary>
+	static readonly float[] MovementOffsets = [0, 22, 45, -22, 0, 22, -45, -22];
 
 	protected override void OnUpdate()
 	{
 		var game = GameData.Find( Game );
 		if ( game is null || !_renderer.IsValid() || Time.Delta <= 0 ) return;
 		_anims ??= PlayerAnimations.Parse( game.Fs.ReadText( $"{Folder}/animation.cfg" ) );
-		if ( _anims.Anims.Count <= PlayerAnimations.LegsIdle ) return;
+		if ( _anims.Anims.Count <= LegsIdle ) return;
+		float now = Time.Now;
 
-		// position only changes on physics ticks, which are fewer than frames: measure over a tenth of a second,
-		// or the speed reads zero on most frames and the legs flicker between running and standing
-		_window += Time.Delta;
-		if ( _window >= 0.1f )
-		{
-			var moved = WorldPosition - _last;
-			_speed = moved.WithZ( 0 ).Length / _window;
-			_heading = moved.WithZ( 0 );
-			_rise = moved.z / _window;
-			_last = WorldPosition;
-			_window = 0;
-		}
-		bool moving = _speed > 40;
+		// velocity: the bot's own (its route speed, nothing from a mover it rides); else the drawn motion, smoothed
+		// like cg_players (a player wearing a Q3 body, a corpse)
+		var delta = WorldPosition - _last;
+		_last = WorldPosition;
+		var raw = delta.Length > 400 ? Vector3.Zero : delta / Time.Delta;
+		if ( Components.Get<Bot>() is { } bot ) _velocity = bot.Alive ? bot.Velocity : Vector3.Zero;
+		else _velocity = Vector3.Lerp( _velocity, raw, Math.Min( 1, Time.Delta * 12 ) );
+		float speed = _velocity.WithZ( 0 ).Length;
+		bool moving = speed > 30;
 
-		// Q3 legs follow where the body travels, not where it looks: strafing and backing up turn the legs, and
-		// walking backwards plays the backward cycle. One mesh here, so the whole body takes a share of the turn.
-		bool back = false;
-		float want = 0;
-		if ( moving && _heading.LengthSquared > 1 )
+		// PM movementDir: where it travels against where it looks
+		float view = WorldRotation.Yaw();
+		int dir = 0;
+		if ( moving )
 		{
-			float rel = MathX.DeltaDegrees( WorldRotation.Yaw(), Rotation.LookAt( _heading.Normal ).Yaw() );
-			int dir = rel switch
+			float rel = MathX.DeltaDegrees( view, Rotation.LookAt( _velocity.WithZ( 0 ).Normal ).Yaw() );
+			dir = rel switch
 			{
 				>= -22.5f and < 22.5f => 0,
 				>= 22.5f and < 67.5f => 1,
@@ -93,81 +126,180 @@ public sealed class BotAnimator : Component
 				>= -157.5f and < -112.5f => 5,
 				_ => 4
 			};
-			back = dir is 3 or 4 or 5;
-			want = DirectionOffsets[dir] * (back ? -1 : 1);
 		}
-		_offset = MathX.Approach( _offset, want, 400 * Time.Delta );
-		if ( _renderer.GameObject != GameObject ) _renderer.GameObject.LocalRotation = Rotation.FromYaw( _offset * 0.5f );
-		float rise = _rise;
-		_time += Time.Delta;
+		bool back = moving && dir is 3 or 4 or 5;
+		bool dead = _death >= 0;
 
-		(int F, int N, int Q) legs, torso;
-		if ( _death >= 0 )
-		{
-			legs = torso = Once( _death, _died );
-		}
+		// the legs and torso animations (PM_Animate / PM_Footsteps choices)
+		int legsAnim, torsoAnim;
+		bool restart = false;
+		if ( dead ) legsAnim = torsoAnim = _death + 1 < _anims.Anims.Count ? _death : 0;
 		else
 		{
 			// in the air the legs play the jump once and hold it; on landing the landing plays once
-			bool falling = rise < -250 && _anims.Anims.Count > LegsLand;
-			if ( falling ) { _air += Time.Delta; _sinceLand = 99; }
-			else if ( _air > 0 ) { _air = 0; _sinceLand = 0; }
-			legs = falling ? Once( LegsJump, _air )
-				: _sinceLand < 0.25f && _anims.Anims.Count > LegsLand ? Once( LegsLand, _sinceLand )
-				: Frame( !moving ? PlayerAnimations.LegsIdle : back && _anims.Anims.Count > LegsBack ? LegsBack : _speed < 160 && _anims.Anims.Count > LegsWalk ? LegsWalk : PlayerAnimations.LegsRun );
-			torso = Frame( _attackDone ? PlayerAnimations.TorsoStand : PlayerAnimations.TorsoAttack );
+			bool falling = _velocity.z < -250 || (_velocity.z > 150 && moving);
+			if ( falling ) { if ( !_air ) { _air = true; _airBack = back; restart = true; } }
+			else if ( _air ) { _air = false; _landAt = now; restart = true; }
+			if ( _air ) legsAnim = Has( _airBack ? LegsJumpB : LegsJump ) ? (_airBack ? LegsJumpB : LegsJump) : LegsRun;
+			else if ( now - _landAt < 0.3f && Has( LegsLand ) ) legsAnim = back && Has( LegsLandB ) ? LegsLandB : LegsLand;
+			else if ( !moving ) legsAnim = _legsYawing && Has( LegsTurn ) ? LegsTurn : LegsIdle;
+			else if ( back && Has( LegsBack ) ) legsAnim = LegsBack;
+			else legsAnim = speed < 160 && Has( LegsWalk ) ? LegsWalk : LegsRun;
+			torsoAnim = _attackDone ? TorsoStand : TorsoAttack;
+		}
+		// (an animation starts over when it changes, and the jump and landing when they come again)
+		if ( legsAnim != _legsAnim || restart )
+		{
+			_legsAnim = legsAnim; _legsStart = now;
+			_legsFrom = _legsCur;
+		}
+		if ( torsoAnim != _torsoAnim || (torsoAnim == TorsoAttack && _shots != _shotsShown) )
+		{
+			_torsoAnim = torsoAnim; _torsoStart = now; _shotsShown = _shots;
+			_torsoFrom = _torsoCur;
 		}
 
-		var held = _death >= 0 ? null : Held;
-		var key = (_path ??= $"{Game}/{Folder}", legs.F * Steps + legs.Q, torso.F * Steps + torso.Q, held);
-		if ( (!Frames.TryGetValue( key, out var model ) || !model.IsValid()) && _built >= 3 && _stamp == Time.Now )
-			return; // one new frame model per update across all bodies: keep the last one a moment instead of hitching
-		if ( !Frames.TryGetValue( key, out model ) || !model.IsValid() )
+		var legs = RunLerp( _legsAnim, now - _legsStart, _legsFrom, ref _legsCur, dead || legsAnim is LegsJump or LegsJumpB or LegsLand or LegsLandB );
+		var torso = RunLerp( _torsoAnim, now - _torsoStart, _torsoFrom, ref _torsoCur, dead );
+
+		// CG_PlayerAngles: legs and torso swing towards the look, the legs offset towards the travel
+		if ( dead ) { _legsYaw = _torsoYaw = view; }
+		else
 		{
-			if ( _stamp != Time.Now ) { _stamp = Time.Now; _built = 0; }
-			_built++;
-			var watch = System.Diagnostics.Stopwatch.StartNew();
-			Frames[key] = model = PlayerModelLoader.Build( game, Folder, ".md3", legs.F, torso.F, $"{Game}/{Folder}/f{legs.F}.{legs.Q}_{torso.F}.{torso.Q}_{(held is null ? "" : PathUtil.StripExtension( PathUtil.FileName( held ) ))}.vmdl", held,
-				legs.N, legs.Q / (float)Steps, torso.N, torso.Q / (float)Steps );
-			Built++;
-			BuiltMs += watch.Elapsed.TotalMilliseconds;
+			if ( legsAnim != LegsIdle || torsoAnim != TorsoStand ) _legsYawing = _torsoYawing = true;
+			float ms = Time.Delta * 1000;
+			_torsoYaw = Swing( view + 0.25f * MovementOffsets[dir], 25, 90, 0.3f, _torsoYaw, ref _torsoYawing, ms );
+			_legsYaw = Swing( view + MovementOffsets[dir], 40, 90, 0.3f, _legsYaw, ref _legsYawing, ms );
 		}
-		if ( model is not null && _renderer.Model != model )
+
+		var held = dead ? null : Held;
+		_path ??= $"{Game}/{Folder}";
+		var legsModel = Legs( game, legs );
+		var torsoModel = Torso( game, torso, held );
+
+		if ( !_split )
 		{
-			// the new frame has its own materials: keep the skin choice
-			var skin = _renderer.MaterialGroup;
-			_renderer.Model = model;
-			_renderer.MaterialGroup = skin;
+			// the assembled model stays until both halves of a pose are ready
+			if ( legsModel.Model is null || torsoModel is null ) return;
+			_split = true;
 		}
+		if ( legsModel.Model is { } lm && !lm.IsError && _renderer.Model != lm ) Swap( _renderer, lm );
+		if ( torsoModel is { } tm && !tm.IsError && _upper.Model != tm ) Swap( _upper, tm );
+		if ( legsModel.Model is not null ) _tag = legsModel.Tag;
+
+		// the legs' turn on the drawn legs, the torso on their tag, turned the rest of the way to the torso's yaw
+		var body = _renderer.GameObject;
+		if ( body != GameObject ) body.LocalRotation = Rotation.FromYaw( MathX.DeltaDegrees( view, _legsYaw ) );
+		var upper = _upper.GameObject;
+		if ( _tag is { } tag )
+		{
+			upper.LocalPosition = tag.Origin;
+			upper.LocalRotation = Convert3.R( tag.Axis ) * Rotation.FromYaw( MathX.DeltaDegrees( _legsYaw, _torsoYaw ) );
+		}
+		_upper.Enabled = _renderer.Enabled && _renderer.Active && _upper.Model is not null;
 	}
 
-	float _window, _speed, _rise, _offset;
-	Vector3 _heading;
-
-	static readonly float[] DirectionOffsets = [0, 22, 45, -22, 0, 22, -45, -22];
-	const int LegsWalk = 14, LegsBack = 16;
-
-	const int LegsJump = 18, LegsLand = 19;
-	float _air;
-	TimeSince _sinceLand = 99;
-
-	/// <summary>An animation that plays once and stays on its last frame.</summary>
-	(int, int, int) Once( int index, float seconds )
+	void Swap( ModelRenderer r, Model m )
 	{
-		var a = _anims.Anims[index];
-		float at = seconds * Math.Max( 1, a.Fps );
-		int i = Math.Min( Math.Max( 0, a.Count - 1 ), (int)at );
-		if ( i >= a.Count - 1 ) return (a.First + Math.Max( 0, a.Count - 1 ), a.First + Math.Max( 0, a.Count - 1 ), 0);
-		return (a.First + i, a.First + i + 1, (int)((at - i) * Steps));
+		// every frame has its own materials: keep the skin choice (the one it started with, not one read back)
+		r.Model = m;
+		if ( !string.IsNullOrEmpty( _skin ) ) r.MaterialGroup = _skin;
 	}
 
-	/// <summary>A looping animation, with the pose between two frames.</summary>
-	(int, int, int) Frame( int index )
+	bool Has( int anim ) => anim < _anims.Anims.Count && _anims.Anims[anim].Count > 0;
+
+	int _legsAnim = -1, _torsoAnim = -1, _legsCur = -1, _torsoCur = -1, _legsFrom = -1, _torsoFrom = -1;
+	float _legsStart, _torsoStart, _landAt = -99;
+	bool _air, _airBack;
+	float _legsYaw, _torsoYaw;
+	bool _legsYawing, _torsoYawing;
+	ModelTag? _tag;
+
+	/// <summary>CG_SwingAngles: speed in degrees a millisecond.</summary>
+	static float Swing( float dest, float swingTolerance, float clampTolerance, float speed, float angle, ref bool swinging, float ms )
 	{
-		var a = _anims.Anims[index];
-		if ( a.Count <= 1 ) return (a.First, a.First, 0);
-		float at = _time * Math.Max( 1, a.Fps );
+		if ( !swinging && Math.Abs( MathX.DeltaDegrees( dest, angle ) ) > swingTolerance ) swinging = true;
+		if ( swinging )
+		{
+			float swing = MathX.DeltaDegrees( angle, dest );
+			float scale = Math.Abs( swing );
+			scale = scale < swingTolerance * 0.5f ? 0.5f : scale < swingTolerance ? 1 : 2;
+			float move = ms * scale * speed;
+			if ( move >= Math.Abs( swing ) ) { move = Math.Abs( swing ); swinging = false; }
+			angle += Math.Sign( swing ) * move;
+		}
+		float left = MathX.DeltaDegrees( angle, dest );
+		if ( left > clampTolerance ) angle = dest - (clampTolerance - 1);
+		else if ( left < -clampTolerance ) angle = dest + (clampTolerance - 1);
+		return angle;
+	}
+
+	/// <summary>
+	/// CG_RunLerpFrame: the frame pair and the sub-frame step between them, at the animation's own rate from its start;
+	/// the first frame of a new animation is blended in from the last one shown.
+	/// </summary>
+	(int F, int N, int Q) RunLerp( int index, float seconds, int from, ref int current, bool once )
+	{
+		var a = _anims.Anims[Math.Clamp( index, 0, _anims.Anims.Count - 1 )];
+		int count = Math.Max( 1, a.Count );
+		float at = Math.Max( 0, seconds ) * Math.Max( 1, a.Fps );
 		int i = (int)at;
-		return (a.First + i % a.Count, a.First + (i + 1) % a.Count, (int)((at - i) * Steps));
+		int q = (int)((at - i) * Steps);
+		int Map( int n )
+		{
+			if ( n < count ) return a.First + n;
+			if ( once || a.Loop <= 0 ) return a.First + count - 1;
+			return a.First + (n - count) % a.Loop + (count - a.Loop);
+		}
+		int f0, f1;
+		if ( i == 0 ) { f1 = Map( 0 ); f0 = from >= 0 ? from : f1; }
+		else { f0 = Map( i - 1 ); f1 = Map( i ); }
+		current = f1;
+		if ( f0 == f1 ) q = 0;
+		return (f0, f1, q);
+	}
+
+	static bool Spend()
+	{
+		if ( _stamp != Time.Now ) { _stamp = Time.Now; _built = 0; }
+		if ( _built >= Budget ) return false;
+		_built++;
+		return true;
+	}
+
+	/// <summary>Keyed by the frame pair: frame * 4096 + next, then the step.</summary>
+	static int Key( (int F, int N, int Q) p ) => p.Q == 0 ? p.F * 4096 * Steps + p.F * Steps : (p.F * 4096 + p.N) * Steps + p.Q;
+
+	(Model Model, ModelTag? Tag) Legs( GameData game, (int F, int N, int Q) p )
+	{
+		var key = (_path, Key( p ));
+		if ( LegsFrames.TryGetValue( key, out var hit ) && hit.Model.IsValid() ) return hit;
+		if ( !Spend() ) return default;
+		var watch = System.Diagnostics.Stopwatch.StartNew();
+		var model = PlayerModelLoader.BuildPart( game, Folder, ".md3", false, p.F, p.N, p.Q / (float)Steps,
+			$"{_path}/l{p.F}_{p.N}.{p.Q}.vmdl", null, out var tag );
+		Count( watch );
+		if ( model is null || model.IsError ) return default;
+		LegsModels.Add( model );
+		return LegsFrames[key] = (model, tag);
+	}
+
+	Model Torso( GameData game, (int F, int N, int Q) p, string held )
+	{
+		var key = (_path, Key( p ), held);
+		if ( TorsoFrames.TryGetValue( key, out var hit ) && hit.IsValid() ) return hit;
+		if ( !Spend() ) return null;
+		var watch = System.Diagnostics.Stopwatch.StartNew();
+		var model = PlayerModelLoader.BuildPart( game, Folder, ".md3", true, p.F, p.N, p.Q / (float)Steps,
+			$"{_path}/t{p.F}_{p.N}.{p.Q}_{(held is null ? "" : PathUtil.StripExtension( PathUtil.FileName( held ) ))}.vmdl", held, out _ );
+		Count( watch );
+		if ( model is null || model.IsError ) return null;
+		return TorsoFrames[key] = model;
+	}
+
+	static void Count( System.Diagnostics.Stopwatch watch )
+	{
+		Built++;
+		BuiltMs += watch.Elapsed.TotalMilliseconds;
 	}
 }

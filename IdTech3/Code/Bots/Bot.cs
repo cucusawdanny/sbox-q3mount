@@ -306,15 +306,26 @@ public sealed partial class Bot : Component, Component.IDamageable
 		SetSolid( false );
 		GetComponent<BotAnimator>()?.Die();
 		if ( Health <= GibHealth ) Gib();
-		else Voice( $"death{Sandbox.Game.Random.Int( 1, 3 )}" );
+		else
+		{
+			Voice( $"death{Sandbox.Game.Random.Int( 1, 3 )}" );
+			// the body stays where it fell, apart from the bot, which comes back at its respawn
+			if ( GetComponent<BotAnimator>() is { } animator && GetComponentInChildren<ModelRenderer>() is { } renderer )
+			{
+				_corpse = Corpse.Leave( animator, renderer, Origin, WorldRotation );
+				ShowBody( false );
+			}
+		}
 	}
 
+	GameObject _corpse;
 	bool _gibbed;
 
 	void Gib()
 	{
 		if ( _gibbed ) return;
 		_gibbed = true;
+		if ( _corpse.IsValid() ) { _corpse.Destroy(); _corpse = null; }
 		ShowBody( false );
 		if ( Q3Settings.Gibs ) Effects.Gibs( Game, Origin );
 	}
@@ -473,11 +484,22 @@ public sealed partial class Bot : Component, Component.IDamageable
 		return null;
 	}
 
-	/// <summary>Turn towards a direction at a body's pace instead of snapping round.</summary>
+	/// <summary>
+	/// Turn towards a direction as BotChangeViewAngles does: every 100 ms think the view moves VIEW_FACTOR of the way,
+	/// at most VIEW_MAXCHANGE (at least 240) degrees a second. Spread over the ticks between thinks.
+	/// </summary>
 	void Turn( Vector3 direction )
 	{
-		WorldRotation = Rotation.Lerp( WorldRotation, Rotation.LookAt( direction ), Math.Min( 1, Time.Delta * 14 ) );
+		_viewFactor ??= Math.Clamp( Trait( "CHARACTERISTIC_VIEW_FACTOR", 0.75f ), 0.01f, 1 );
+		_viewMax ??= Math.Max( 240, Math.Clamp( Trait( "CHARACTERISTIC_VIEW_MAXCHANGE", 180 ), 1, 1800 ) );
+		float yaw = WorldRotation.Yaw();
+		float diff = MathX.DeltaDegrees( yaw, Rotation.LookAt( direction ).Yaw() );
+		float move = diff * (1 - MathF.Pow( 1 - _viewFactor.Value, Time.Delta / 0.1f ));
+		float max = _viewMax.Value * Time.Delta;
+		WorldRotation = Rotation.FromYaw( yaw + Math.Clamp( move, -max, max ) );
 	}
+
+	float? _viewFactor, _viewMax;
 
 	void Fight()
 	{
@@ -490,7 +512,8 @@ public sealed partial class Bot : Component, Component.IDamageable
 			if ( seen is null && _enemy.IsValid() && _enemy is not Bot { _dead: true } ) Chase();
 			_enemy = seen;
 			if ( seen is not null ) _lastSeen = seen.WorldPosition;
-			if ( _enemy.IsValid() ) ChooseWeapon( (_enemy.WorldPosition - WorldPosition).Length );
+			// (as BotChooseWeapon in the seek nodes: a weapon picked up while roaming is in hand before the next fight)
+			ChooseWeapon( _enemy.IsValid() ? (_enemy.WorldPosition - WorldPosition).Length : 400 );
 		}
 		if ( !_enemy.IsValid() || _enemy is Bot { _dead: true } )
 		{
@@ -910,17 +933,23 @@ public sealed partial class Bot : Component, Component.IDamageable
 			{
 				_progress += delta / duration;
 				var position = _from + span * _progress;
-				if ( airborne )
+				if ( airborne && step.Travel != AasTravel.WalkOffLedge )
 				{
-					float apex = step.Travel is AasTravel.JumpPad or AasTravel.RocketJump ? 96 : step.Travel == AasTravel.WalkOffLedge ? 0 : 40;
+					float apex = step.Travel is AasTravel.JumpPad or AasTravel.RocketJump ? 96 : 40;
 					position += Vector3.Up * (apex * 4 * _progress * (1 - _progress));
 				}
-				else if ( step.Travel is AasTravel.Walk or AasTravel.Crouch )
+				else if ( step.Travel is AasTravel.Walk or AasTravel.Crouch or AasTravel.WalkOffLedge )
 				{
-					// stay on stairs and slopes between the route's points
-					var ground = Scene.Trace.Ray( position + Vector3.Up * 20, position - Vector3.Up * 64 )
-						.IgnoreGameObjectHierarchy( GameObject ).Run();
-					if ( ground.Hit && !ground.StartedSolid ) position.z = ground.HitPosition.z + OriginHeight;
+					// stay on stairs and slopes between the route's points; off a ledge, the straight line from the top to
+					// the bottom cut through the ledge's edge: walk on the top until it ends, then fall
+					float reach = step.Travel == AasTravel.WalkOffLedge ? 20 + MathF.Max( 0, _from.z - position.z ) : 20;
+					var ground = Scene.Trace.Ray( position + Vector3.Up * reach, position - Vector3.Up * 64 )
+						.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "npc", "player", "missile" ).Run();
+					if ( ground.Hit && !ground.StartedSolid )
+					{
+						float z = ground.HitPosition.z + OriginHeight;
+						position.z = step.Travel == AasTravel.WalkOffLedge ? MathF.Max( position.z, MathF.Min( z, _from.z ) ) : z;
+					}
 				}
 				Origin = position;
 				return;
