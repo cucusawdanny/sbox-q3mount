@@ -50,7 +50,7 @@ public sealed partial class Q3Match : Component
 	{
 		if ( Flags.Count == 0 )
 		{
-			foreach ( var spot in Scene.GetAllComponents<ItemSpot>() )
+			foreach ( var spot in Registry<ItemSpot>.All )
 			{
 				if ( spot.ClassName == "team_ctf_redflag" ) Flags.Add( new Flag { Team = Red, Home = spot } );
 				if ( spot.ClassName == "team_ctf_blueflag" ) Flags.Add( new Flag { Team = Blue, Home = spot } );
@@ -61,7 +61,7 @@ public sealed partial class Q3Match : Component
 
 	/// <summary>The team with fewer members.</summary>
 	public int Balance() =>
-		Scene.GetAllComponents<Bot>().Count( b => b.Team == Red ) <= Scene.GetAllComponents<Bot>().Count( b => b.Team == Blue ) ? Red : Blue;
+		Registry<Bot>.All.Count( b => b.Team == Red ) <= Registry<Bot>.All.Count( b => b.Team == Blue ) ? Red : Blue;
 
 	public void Say( string line )
 	{
@@ -125,7 +125,7 @@ public sealed partial class Q3Match : Component
 		Winner = who;
 		_restart = Restart;
 		Say( $"{who} wins the match" );
-		foreach ( var bot in Scene.GetAllComponents<Bot>() )
+		foreach ( var bot in Registry<Bot>.All )
 		{
 			bool won = who == bot.DisplayName || (Teams && who.StartsWith( Name( bot.Team ), StringComparison.OrdinalIgnoreCase ));
 			bot.Chat( won ? "level_end_victory" : "level_end_lose", who );
@@ -138,13 +138,13 @@ public sealed partial class Q3Match : Component
 		{
 			Winner = null;
 			RedScore = BlueScore = 0;
-			foreach ( var bot in Scene.GetAllComponents<Bot>() ) bot.Score = 0;
+			foreach ( var bot in Registry<Bot>.All ) bot.Score = 0;
 			foreach ( var flag in Flags ) Return( flag );
 		}
 
 		if ( Mode != Q3Mode.CaptureTheFlag || FlagOf( Red ) is null ) return;
 
-		var bots = Scene.GetAllComponents<Bot>().Where( b => b.Alive && b.Team != 0 ).ToArray();
+		var bots = Registry<Bot>.All.Where( b => b.Alive && b.Team != 0 ).ToArray();
 		foreach ( var flag in Flags )
 		{
 			if ( flag.Dropped is not null && flag.Returns )
@@ -199,7 +199,7 @@ public sealed partial class Q3Match : Component
 
 		float y = 40;
 		var score = Mode == Q3Mode.Deathmatch
-			? string.Join( "   ", Scene.GetAllComponents<Bot>().OrderByDescending( b => b.Score ).Take( 4 ).Select( b => $"{b.DisplayName} {b.Score}" ) )
+			? string.Join( "   ", Registry<Bot>.All.OrderByDescending( b => b.Score ).Take( 4 ).Select( b => $"{b.DisplayName} {b.Score}" ) )
 			: $"Red {RedScore}   Blue {BlueScore}";
 		DebugOverlay.ScreenText( new Vector2( Screen.Width * 0.5f, y ), Winner is null ? score : $"{Winner} wins", 20 );
 

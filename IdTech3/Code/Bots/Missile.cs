@@ -13,9 +13,47 @@ public sealed class Missile : Component
 	public float Scale { get; set; } = 1;
 	public string Game { get; set; }
 
-	TimeSince _age;
+	TimeSince _age, _puff;
+	SoundHandle _flying;
 
 	protected override void OnStart() => _age = 0;
+
+	/// <summary>Its light, glow and flight sound, which depend on the weapon.</summary>
+	public void Dress()
+	{
+		var (colour, radius) = Weapon.Class switch
+		{
+			"weapon_rocketlauncher" => (new Color( 1, 0.75f, 0 ), 200f),
+			"weapon_plasmagun" => (new Color( 0.6f, 0.6f, 1 ), 120f),
+			"weapon_bfg" => (new Color( 0.5f, 1, 0.5f ), 220f),
+			_ => (default, 0f)
+		};
+		if ( radius > 0 )
+		{
+			var light = GameObject.AddComponent<PointLight>();
+			light.LightColor = colour * 1.5f;
+			light.Radius = radius;
+			light.Shadows = false;
+		}
+
+		// the plasma ball has no model: it is a spinning glow
+		if ( Weapon.Class == "weapon_plasmagun" && GameData.Find( Game ) is { } data && Effects.Picture( data, "sprites/plasmaa" ) is { } ball )
+		{
+			var sprite = GameObject.AddComponent<SpriteRenderer>();
+			sprite.Sprite = Effects.SpriteOf( ball );
+			sprite.Size = 22;
+			sprite.Additive = true;
+			sprite.Lighting = false;
+			sprite.Shadows = false;
+		}
+	}
+
+	string FlySound => Weapon.Class switch
+	{
+		"weapon_rocketlauncher" => "sound/weapons/rocket/rockfly.wav",
+		"weapon_plasmagun" => "sound/weapons/plasma/lasfly.wav",
+		_ => null
+	};
 
 	protected override void OnFixedUpdate()
 	{
@@ -38,6 +76,7 @@ public sealed class Missile : Component
 			// grenades bounce off the world
 			Velocity = Vector3.Reflect( Velocity, hit.Normal ) * 0.65f;
 			WorldPosition = hit.HitPosition + hit.Normal * 2;
+			if ( Velocity.Length > 120 ) Effects.Play( Game, Sandbox.Game.Random.Int( 0, 1 ) == 0 ? "sound/weapons/grenade/hgrenb1a.wav" : "sound/weapons/grenade/hgrenb2a.wav", WorldPosition );
 		}
 		else
 		{
@@ -45,11 +84,28 @@ public sealed class Missile : Component
 		}
 
 		if ( Velocity.LengthSquared > 1 ) WorldRotation = Rotation.LookAt( Velocity.Normal );
+		Trail();
 		if ( _age > (Weapon.Lobbed ? Fuse : Lifetime) ) Explode( WorldPosition, null );
+	}
+
+	/// <summary>Smoke behind a rocket or grenade, and the hiss of one in the air.</summary>
+	void Trail()
+	{
+		// not right in front of the shooter's eyes
+		bool clear = _age > 0.12f;
+		if ( clear && Weapon.Class is "weapon_rocketlauncher" or "weapon_grenadelauncher" && _puff > (Weapon.Lobbed ? 0.08f : 0.05f) )
+		{
+			_puff = 0;
+			WeaponFx.Smoke( Game, WorldPosition - Velocity.Normal * 14, 6, 22, 0.8f, Weapon.Lobbed ? 0.2f : 0.3f, Vector3.Up * 8 );
+		}
+
+		if ( FlySound is { } path && (_flying is null || !_flying.IsPlaying) ) _flying = Effects.Play( Game, path, WorldPosition );
+		if ( _flying is { IsPlaying: true } ) _flying.Position = WorldPosition;
 	}
 
 	void Explode( Vector3 at, IDamageable direct )
 	{
+		_flying?.Stop();
 		var attacker = Owner.IsValid() ? Owner : GameObject;
 		direct?.OnDamage( new DamageInfo( Weapon.Damage * Scale, attacker, GameObject ) );
 		Effects.Explosion( Game, Weapon, at );
@@ -62,7 +118,7 @@ public sealed class Missile : Component
 
 		if ( Weapon.SplashRadius > 0 )
 		{
-			foreach ( var bot in Scene.GetAllComponents<Bot>().ToArray() )
+			foreach ( var bot in Registry<Bot>.All )
 			{
 				if ( (IDamageable)bot == direct || !bot.Alive ) continue;
 				var centre = bot.WorldPosition + Vector3.Up * 28;

@@ -56,15 +56,8 @@ public static class Arsenal
 			FireSound = "sound/weapons/bfg/bfg_fire.wav", BoomSound = Explosion, Loaded = 20, Box = 15, AmmoClass = "ammo_bfg" },
 	];
 
-	static readonly Dictionary<(string, string), SoundEvent> Sounds = new();
-
-	static void Play( string game, string path, Vector3 at )
-	{
-		if ( path is null ) return;
-		if ( !Sounds.TryGetValue( (game, path), out var sound ) || !sound.IsValid() )
-			Sounds[(game, path)] = sound = GameData.Find( game )?.PositionalSound( path );
-		if ( sound is not null ) Sandbox.Sound.Play( sound, at );
-	}
+	/// <summary>The lightning gun's hum is a long loop, so it is not restarted with every shot.</summary>
+	static readonly Dictionary<Guid, float> BuzzUntil = new();
 
 	/// <summary>Damage shoves: five units a second for each point, as in the game.</summary>
 	public static void Knock( GameObject victim, Vector3 direction, float damage )
@@ -80,11 +73,22 @@ public static class Arsenal
 	public static void Fire( Scene scene, Q3Weapon weapon, GameObject owner, Vector3 eye, Vector3 aim, float scale, string game )
 	{
 		if ( weapon != Gauntlet )
-			foreach ( var listener in scene.GetAllComponents<Bot>() ) listener.Hear( owner );
+			foreach ( var listener in Registry<Bot>.All ) listener.Hear( owner );
 
-		Play( game, weapon.FireSound, eye );
-		var muzzle = eye + aim * 24 + Vector3.Down * 6;
-		if ( weapon.Range != Gauntlet.Range ) Effects.Light( muzzle, new Color( 1, 0.75f, 0.4f ) * 2, 140, 0.06f );
+		if ( weapon.Class != "weapon_lightning" || Time.Now >= BuzzUntil.GetValueOrDefault( owner.Id ) )
+		{
+			Effects.Play( game, weapon.FireSound, eye );
+			if ( weapon.Class == "weapon_lightning" ) BuzzUntil[owner.Id] = Time.Now + 0.4f;
+		}
+		var muzzle = eye + aim * 24 + Vector3.Cross( aim, Vector3.Up ).Normal * 8 + Vector3.Down * 8;
+		if ( weapon.Range != Gauntlet.Range ) Effects.Light( muzzle, WeaponFx.FlashColour( weapon ) * 2, 140, 0.06f );
+
+		// brass from the guns that fire it, for whoever is looking through the sights
+		if ( weapon.Class is "weapon_machinegun" or "weapon_shotgun" && owner.Components.GetInAncestorsOrSelf<PlayerController>() is not null )
+		{
+			var right = Vector3.Cross( aim, Vector3.Up ).Normal;
+			WeaponFx.Shell( game, weapon, eye + aim * 14 + right * 6 + Vector3.Down * 4, right, Vector3.Up );
+		}
 
 		if ( weapon.Speed > 0 )
 		{
@@ -98,6 +102,7 @@ public static class Arsenal
 			missile.Game = game;
 			if ( weapon.Missile is { } path && GameData.Find( game ) is { } data && data.Fs.Exists( path ) )
 				go.AddComponent<ModelRenderer>().Model = Model.Load( data.FileResourcePath( path, ".vmdl" ) );
+			missile.Dress();
 			return;
 		}
 
@@ -110,14 +115,19 @@ public static class Arsenal
 			{
 				case "weapon_railgun":
 					Effects.Beam( muzzle, end, new Color( 0.3f, 1, 0.4f ), 4, 0.6f );
+					Effects.Beam( muzzle, end, new Color( 1, 1, 1 ), 1.5f, 0.35f );
+					WeaponFx.RailSpiral( game, muzzle, end );
 					break;
 				case "weapon_lightning":
-					Effects.Beam( muzzle, end, new Color( 0.5f, 0.6f, 1 ), 3, 0.06f );
+					Effects.Beam( muzzle, end, new Color( 0.5f, 0.6f, 1 ), Sandbox.Game.Random.Float( 2, 5 ), 0.06f );
 					break;
-				case "weapon_machinegun" or "weapon_shotgun":
+				case "weapon_machinegun" or "weapon_shotgun" when weapon.Pellets == 1 || i < 3:
 					Effects.Beam( muzzle, end, new Color( 1, 0.8f, 0.4f ) * 0.5f, 0.6f, 0.05f );
 					break;
 			}
+
+			// a spark, puff or ring where it lands; a shotgun's eleven pellets only make a few
+			if ( hit.Hit && weapon != Gauntlet ) WeaponFx.Impact( game, weapon, hit.HitPosition, hit.Normal, i < 3 );
 
 			var victim = hit.GameObject?.Components.GetInAncestorsOrSelf<Component.IDamageable>();
 			if ( victim is null )

@@ -45,7 +45,7 @@ public sealed partial class Q3Match
 			"ctf" => Q3Mode.CaptureTheFlag,
 			_ => Q3Mode.Deathmatch
 		};
-		foreach ( var bot in Current.GetAllComponents<Bot>() ) bot.Team = 0;
+		foreach ( var bot in Registry<Bot>.All ) bot.Team = 0;
 	}
 
 	/// <summary>q3_order follow|defend|attack|free [red|blue]: all bots, or one team's.</summary>
@@ -56,7 +56,7 @@ public sealed partial class Q3Match
 		int only = team.ToLowerInvariant() switch { "red" => Q3Match.Red, "blue" => Q3Match.Blue, _ => 0 };
 		var player = LocalPlayer;
 
-		foreach ( var bot in Current.GetAllComponents<Bot>().Where( b => only == 0 || b.Team == only ) )
+		foreach ( var bot in Registry<Bot>.All.Where( b => only == 0 || b.Team == only ) )
 			bot.Obey( what, player?.GameObject );
 	}
 }

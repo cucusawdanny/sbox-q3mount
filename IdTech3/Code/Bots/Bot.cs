@@ -235,7 +235,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		// weapons dropped by the dead appear as the match goes on
 		if ( _spots is null || _spotsAge > 0.5f )
 		{
-			_spots = Scene.GetAllComponents<ItemSpot>().ToArray();
+			_spots = Registry<ItemSpot>.All.Where( s => s.IsValid() && s.Scene == Scene ).ToArray();
 			_spotsAge = 0;
 		}
 		foreach ( var spot in _spots )
@@ -437,19 +437,34 @@ public sealed partial class Bot : Component, Component.IDamageable
 		}
 	}
 
-	/// <summary>The closest living bot or player in plain view.</summary>
+	static readonly List<(float Distance, Component Who)> Seen = new();
+
+	/// <summary>The closest living bot or player in plain view. Nothing is allocated: this runs for every bot, several times a second.</summary>
 	Component FindEnemy()
 	{
 		var eye = Origin + Vector3.Up * 26;
-		return Scene.GetAllComponents<Bot>().Where( b => b != this && !b._dead && !b.Powered( "item_invis" ) && !(Match.Teams && b.Team == Team) ).Cast<Component>()
-			.Concat( Scene.GetAllComponents<PlayerController>() )
-			.Where( c => (c.WorldPosition - WorldPosition).Length < SightRange )
-			.OrderBy( c => (c.WorldPosition - WorldPosition).LengthSquared )
-			.FirstOrDefault( c =>
-			{
-				var tr = Scene.Trace.Ray( eye, c.WorldPosition + Vector3.Up * 40 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile" ).Run();
-				return !tr.Hit || (tr.GameObject.IsValid() && tr.GameObject.Root == c.GameObject.Root);
-			} );
+		float range = SightRange * SightRange;
+		Seen.Clear();
+		foreach ( var b in Registry<Bot>.All )
+		{
+			if ( b == this || b._dead || (Match.Teams && b.Team == Team) ) continue;
+			float d = (b.WorldPosition - WorldPosition).LengthSquared;
+			if ( d < range && !b.Powered( "item_invis" ) ) Seen.Add( (d, b) );
+		}
+		foreach ( var p in Scene.GetAllComponents<PlayerController>() )
+		{
+			float d = (p.WorldPosition - WorldPosition).LengthSquared;
+			if ( d < range ) Seen.Add( (d, p) );
+		}
+		if ( Seen.Count == 0 ) return null;
+		Seen.Sort( ( x, y ) => x.Distance.CompareTo( y.Distance ) );
+
+		foreach ( var (_, c) in Seen )
+		{
+			var tr = Scene.Trace.Ray( eye, c.WorldPosition + Vector3.Up * 40 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile" ).Run();
+			if ( !tr.Hit || (tr.GameObject.IsValid() && tr.GameObject.Root == c.GameObject.Root) ) return c;
+		}
+		return null;
 	}
 
 	void Fight()
@@ -545,6 +560,9 @@ public sealed partial class Bot : Component, Component.IDamageable
 		return path.Seconds;
 	}
 
+	protected override void OnEnabled() => Registry<Bot>.Add( this );
+	protected override void OnDisabled() => Registry<Bot>.Remove( this );
+
 	protected override void OnFixedUpdate()
 	{
 		if ( IsProxy ) return;
@@ -627,7 +645,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		if ( enemy is null || own is null ) return;
 
 		// every third team mate stays to guard unless there is a flag to chase
-		var mates = Scene.GetAllComponents<Bot>().Where( b => b.Team == Team ).OrderBy( b => b.GameObject.Id ).ToList();
+		var mates = Registry<Bot>.All.Where( b => b.Team == Team ).OrderBy( b => b.GameObject.Id ).ToList();
 		bool guard = Order == Q3Order.Free && mates.IndexOf( this ) % 3 == 2;
 
 		Vector3? to = enemy.Carrier == this ? own.Home.WorldPosition
@@ -673,7 +691,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 				to = flags && Match.FlagOf( Team ) is { } own ? own.Position : _post;
 				break;
 			case Q3Order.Attack when !flags:
-				to = Scene.GetAllComponents<Bot>().Where( b => b != this && b.Alive && !(Match.Teams && b.Team == Team) )
+				to = Registry<Bot>.All.Where( b => b != this && b.Alive && !(Match.Teams && b.Team == Team) )
 					.OrderBy( b => (b.WorldPosition - WorldPosition).LengthSquared ).FirstOrDefault()?.WorldPosition + Vector3.Up * OriginHeight;
 				break;
 			default:
@@ -730,7 +748,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		var weights = file is null ? null : BotFileReader.Load( game.Fs.ReadText, $"botfiles/{file}" );
 		if ( weights is null ) return null;
 
-		var spots = Scene.GetAllComponents<ItemSpot>().ToArray();
+		var spots = Registry<ItemSpot>.All.Where( s => s.IsValid() && s.Scene == Scene ).ToArray();
 		var goals = spots.Select( s => new BotGoal( s.ClassName, s.WorldPosition ) ).ToList();
 		return new BotPlanner( _router, goals, weights, Holding, i => spots[i].Available ) { Eta = i => spots[i].IsValid() ? spots[i].SecondsLeft : 0, Tricks = () => CanRocketJump };
 	}

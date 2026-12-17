@@ -11,6 +11,9 @@ public sealed class ItemSpot : Component
 	/// <summary>Left by someone who died: taken once, and gone after a while.</summary>
 	[Property] public bool Dropped { get; set; }
 
+	protected override void OnEnabled() => Registry<ItemSpot>.Add( this );
+	protected override void OnDisabled() => Registry<ItemSpot>.Remove( this );
+
 	TimeUntil _back;
 	TimeUntil _expires = 30;
 	bool _taken;

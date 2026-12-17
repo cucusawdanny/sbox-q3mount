@@ -6,15 +6,32 @@ public sealed class Q3Effect : Component
 {
 	public float Life { get; set; } = 0.5f;
 	public Sprite[] Frames { get; set; }
+	/// <summary>Units a second a sprite grows by.</summary>
+	public float Grow { get; set; }
+	/// <summary>Opacity at the start; it fades to nothing over the life. 0 leaves it alone.</summary>
+	public float Fade { get; set; }
+	public Vector3 Drift { get; set; }
 
 	TimeSince _age;
+	SpriteRenderer _sprite;
+	float _size;
 
-	protected override void OnStart() => _age = 0;
+	protected override void OnStart()
+	{
+		_age = 0;
+		_sprite = GetComponent<SpriteRenderer>();
+		if ( _sprite.IsValid() ) _size = _sprite.Size.x;
+	}
 
 	protected override void OnUpdate()
 	{
-		if ( Frames is { Length: > 0 } && GetComponent<SpriteRenderer>() is { } sprite )
-			sprite.Sprite = Frames[Math.Min( Frames.Length - 1, (int)(_age / Life * Frames.Length) )];
+		if ( _sprite.IsValid() )
+		{
+			if ( Frames is { Length: > 0 } ) _sprite.Sprite = Frames[Math.Min( Frames.Length - 1, (int)(_age / Life * Frames.Length) )];
+			if ( Grow != 0 ) _sprite.Size = _size + Grow * _age;
+			if ( Fade > 0 ) _sprite.Color = _sprite.Color.WithAlpha( Fade * MathF.Max( 0, 1 - _age / Life ) );
+		}
+		if ( Drift != default ) WorldPosition += Drift * Time.Delta;
 		if ( _age >= Life ) GameObject.Destroy();
 	}
 }
@@ -25,7 +42,7 @@ public static class Effects
 	static readonly Dictionary<string, Texture> Pictures = new();
 
 	/// <summary>A game picture as a texture, made once. The mounted .vtex loads too late for a short effect.</summary>
-	static Texture Picture( GameData data, string name )
+	internal static Texture Picture( GameData data, string name )
 	{
 		if ( data.FindImage( name ) is not { } path ) return null;
 		var key = $"{data.Dir}/{path}";
@@ -39,12 +56,32 @@ public static class Effects
 		return texture;
 	}
 
-	static GameObject Make( string name, Vector3 at, float life )
+	internal static GameObject Make( string name, Vector3 at, float life )
 	{
 		var go = new GameObject( true, name ) { WorldPosition = at, Flags = GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked };
 		go.Tags.Add( "missile" );
 		go.AddComponent<Q3Effect>().Life = life;
 		return go;
+	}
+
+	static readonly Dictionary<Texture, Sprite> Sprites = new();
+
+	/// <summary>One sprite for each picture, so a burst of effects does not make one apiece.</summary>
+	internal static Sprite SpriteOf( Texture texture )
+	{
+		if ( !Sprites.TryGetValue( texture, out var sprite ) || sprite is null ) Sprites[texture] = sprite = Sandbox.Sprite.FromTexture( texture );
+		return sprite;
+	}
+
+	static readonly Dictionary<(string, string), SoundEvent> Sounds = new();
+
+	/// <summary>A sound of the game at a place, looked up once.</summary>
+	internal static SoundHandle Play( string game, string path, Vector3 at )
+	{
+		if ( path is null ) return null;
+		if ( !Sounds.TryGetValue( (game, path), out var sound ) || !sound.IsValid() )
+			Sounds[(game, path)] = sound = GameData.Find( game )?.PositionalSound( path );
+		return sound is null ? null : Sandbox.Sound.Play( sound, at );
 	}
 
 	public static void Light( Vector3 at, Color colour, float radius, float life )
@@ -162,6 +199,11 @@ public static class Effects
 			_ => (null, 24f, new Color( 0.3f, 0.3f, 1 ))
 		};
 		Light( at, colour * 3, size * 2.5f, 0.3f );
+		if ( weapon.Class is "weapon_rocketlauncher" or "weapon_grenadelauncher" )
+		{
+			for ( int i = 0; i < 5; i++ )
+				WeaponFx.Smoke( game, at + Vector3.Random * 16, 20, 30, 1f, 0.3f, Vector3.Random.WithZ( 0 ) * 30 + Vector3.Up * 40 );
+		}
 
 		if ( GameData.Find( game ) is not { } data ) return;
 		var frames = new List<Texture>();
@@ -176,11 +218,11 @@ public static class Effects
 
 		var go = Make( "explosion", at, pattern is null ? 0.2f : 0.5f );
 		var sprite = go.AddComponent<SpriteRenderer>();
-		sprite.Sprite = Sandbox.Sprite.FromTexture( frames[0] );
+		sprite.Sprite = SpriteOf( frames[0] );
 		sprite.Size = size;
 		sprite.Additive = true;
 		sprite.Lighting = false;
-		go.GetComponent<Q3Effect>().Frames = frames.Select( f => Sandbox.Sprite.FromTexture( f ) ).ToArray();
+		go.GetComponent<Q3Effect>().Frames = frames.Select( SpriteOf ).ToArray();
 	}
 }
 
