@@ -18,6 +18,45 @@ public sealed partial class Bot
 	float Accuracy => Math.Clamp( Trait( $"CHARACTERISTIC_AIM_ACCURACY_{_weapon.Class["weapon_".Length..].ToUpperInvariant()}",
 		Trait( "CHARACTERISTIC_AIM_ACCURACY", 0.5f ) ), 0, 1 );
 
+	TimeUntil _campFor;
+	TimeUntil _campAgain;
+	float _campHealth;
+
+	/// <summary>Standing in one place with a good weapon, waiting for someone to come by.</summary>
+	public bool Camping { get; private set; }
+
+	static readonly string[] CampWeapons = ["weapon_railgun", "weapon_rocketlauncher", "weapon_lightning", "weapon_plasmagun", "weapon_bfg"];
+
+	/// <summary>
+	/// A bot that likes to camp, holding a heavy weapon and in good health, now and then stops and waits. It
+	/// gives the spot up when it is hurt, sees an enemy, or has waited long enough.
+	/// </summary>
+	bool CampNow()
+	{
+		if ( Camping )
+		{
+			// over when the time is up, or it is hurt, or someone turns up
+			if ( _campFor || !Alive || Health < _campHealth - 1 || _enemy.IsValid() )
+			{
+				Camping = false;
+				_campAgain = 20;
+				return false;
+			}
+			Stop();
+			return true;
+		}
+		if ( !_campAgain || !Roam || Order != Q3Order.Free || Match.Mode == Q3Mode.CaptureTheFlag ) return false;
+		if ( Health < 70 || !CampWeapons.Any( Has ) || _enemy.IsValid() ) return false;
+		float camper = Math.Clamp( Trait( "CHARACTERISTIC_CAMPER", 0 ), 0, 1 );
+		if ( Sandbox.Game.Random.Float() > camper * 0.5f ) return false;
+
+		Camping = true;
+		_campHealth = Math.Min( Health, 100 );
+		_campFor = 8 + 14 * camper;
+		Stop();
+		return true;
+	}
+
 	/// <summary>Being shot gives the shooter away.</summary>
 	void Noticed( GameObject attacker )
 	{

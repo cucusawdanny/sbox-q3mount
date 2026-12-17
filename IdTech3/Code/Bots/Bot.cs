@@ -602,7 +602,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 			Velocity = Vector3.Zero;
 			Collect();
 			if ( Aggressive ) Fight();
-			if ( !Roam || Dodging || _staying || !_think ) return;
+			if ( !Roam || Dodging || _staying || !_think || CampNow() ) return;
 			_think = 1;
 			Plan();
 			// nowhere to go from here for a while (a ledge with no way off): start again, as the game's bots do
