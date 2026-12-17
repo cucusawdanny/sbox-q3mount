@@ -82,9 +82,9 @@ public sealed class GameData
 	public byte[] Read( string path ) => Fs.Read( path );
 
 	/// <summary>A positional sound event for a file of this game, or null.</summary>
-	public SoundEvent PositionalSound( string path )
+	public SoundEvent PositionalSound( string path, bool loop = false )
 	{
-		if ( !Fs.Exists( path ) || SoundFile.Load( FileResourcePath( path, ".vsnd" ) ) is not { } file ) return null;
+		if ( !Fs.Exists( path ) || SoundFile.Load( FileResourcePath( path, ".vsnd", loop ? ".loop" : "" ) ) is not { } file ) return null;
 		var sound = new SoundEvent { Sounds = [file], Volume = 1f, DistanceAttenuation = true, Distance = 1250f };
 		sound.EmbeddedResource = new Sandbox.Resources.EmbeddedResource { ResourceCompiler = "embed" };
 		return sound;

@@ -60,28 +60,33 @@ public static class Arsenal
 	/// The lightning gun: its fire sound plays once as the beam starts and its hum loops while the trigger is held: started once,
 	/// kept going by each shot, and cut a moment after the last one.
 	/// </summary>
-	static readonly Dictionary<Guid, (SoundHandle Handle, float Until)> Buzz = new();
+	sealed class Hum { public SoundHandle Handle; public float Until; public Vector3 At; public string Game; }
+
+	static readonly Dictionary<Guid, Hum> Buzz = new();
 
 	static void Buzzing( string game, string sound, GameObject owner, Vector3 at )
 	{
-		if ( Buzz.TryGetValue( owner.Id, out var held ) && held.Handle is { IsPlaying: true } )
+		if ( Buzz.TryGetValue( owner.Id, out var held ) )
 		{
-			held.Handle.Position = at;
-			Buzz[owner.Id] = (held.Handle, RealTime.Now + 0.15f);
+			held.At = at;
+			held.Until = RealTime.Now + 0.15f;
+			if ( held.Handle is { IsPlaying: true } ) held.Handle.Position = at;
 			return;
 		}
 		// as in the game: the fire sound once as the beam starts, then the hum loops for as long as the trigger is held
-		var starting = !Buzz.ContainsKey( owner.Id );
-		if ( starting ) Effects.Play( game, sound, at );
-		if ( Effects.Play( game, "sound/weapons/lightning/lg_hum.wav", at ) is not { } handle ) return;
-		Buzz[owner.Id] = (handle, RealTime.Now + 0.15f);
+		Effects.Play( game, sound, at );
+		Buzz[owner.Id] = new Hum { Handle = Effects.Play( game, "sound/weapons/lightning/lg_hum.wav", at, loop: true ), Until = RealTime.Now + 0.15f, At = at, Game = game };
 		_ = ReleaseBuzz( owner.Id );
 	}
 
 	static async Task ReleaseBuzz( Guid id )
 	{
-		while ( Buzz.TryGetValue( id, out var held ) && held.Handle is { IsPlaying: true } && RealTime.Now < held.Until )
-			await Task.Delay( 30 );
+		while ( Buzz.TryGetValue( id, out var held ) && RealTime.Now < held.Until )
+		{
+			// the hum loops seamlessly; it only needs restarting if something cut it
+			if ( held.Handle is not { IsPlaying: true } ) held.Handle = Effects.Play( held.Game, "sound/weapons/lightning/lg_hum.wav", held.At, loop: true );
+			await Task.Delay( 10 );
+		}
 		if ( Buzz.Remove( id, out var gone ) && gone.Handle is { IsPlaying: true } ) gone.Handle.Stop( 0.05f );
 	}
 
@@ -146,15 +151,25 @@ public static class Arsenal
 			switch ( weapon.Class )
 			{
 				case "weapon_railgun":
-					Effects.Glow( muzzle, end, new Color( 1, 0.15f, 0.1f, 0.6f ), 9, Q3Settings.RailTime / 1000 );
-					Effects.Beam( muzzle, end, new Color( 1, 0.1f, 0.05f ), 5, Q3Settings.RailTime / 1000 );
-					Effects.Light( end + (muzzle - end).Normal * 12, new Color( 1, 0.1f, 0.05f ), 220, 0.4f );
-					Effects.Beam( muzzle, end, new Color( 1, 1, 1 ), 1.5f, 0.35f );
-					WeaponFx.RailSpiral( game, muzzle, end );
+				{
+					// railCore: railcorethin_mono added on in the shooter's colour, scrolling, fading over the trail time
+					var core = Effects.Beam( game, "gfx/misc/railcorethin_mono", muzzle, end, new Color( 1, 0.1f, 0.05f ), 6, Q3Settings.RailTime / 1000 );
+					var fx = core.GetComponent<Q3Effect>();
+					fx.Fade = 1;
+					fx.Scroll = -1;
+					// no spiral: the game's default (cg_oldRail 1) draws the core alone
+				}
 					break;
 				case "weapon_lightning":
-					Effects.Glow( muzzle, end, new Color( 0.35f, 0.5f, 1, 0.55f ), 9, 0.06f );
-					Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, new Color( 0.7f, 0.8f, 1 ), Sandbox.Game.Random.Float( 8, 11 ), 0.06f );
+				{
+					// lightningBolt: two untinted layers of lightning3, each scrolling and flickering at its own rate
+					var a = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, Color.White, 8, 0.06f, 32 ).GetComponent<Q3Effect>();
+					a.Scroll = -5;
+					a.Flicker = new Vector3( 1, 0.5f, 7.1f );
+					var b = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, Color.White, 8, 0.06f, 48 ).GetComponent<Q3Effect>();
+					b.Scroll = 7.2f;
+					b.Flicker = new Vector3( 1, 0.8f, 8.1f );
+				}
 					break;
 				case "weapon_machinegun" or "weapon_shotgun" when weapon.Pellets == 1 || i < 3:
 					Effects.Beam( muzzle, end, new Color( 1, 0.8f, 0.4f ) * 0.5f, 0.6f, 0.05f );

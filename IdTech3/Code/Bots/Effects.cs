@@ -12,8 +12,15 @@ public sealed class Q3Effect : Component
 	public float Fade { get; set; }
 	public Vector3 Drift { get; set; }
 
+	/// <summary>Texture scroll of a beam, in repeats a second, as a shader's tcMod scroll.</summary>
+	public float Scroll { get; set; }
+	/// <summary>A beam's brightness wave as a shader's rgbGen wave sin: base, amplitude, frequency. Zero amplitude leaves it alone.</summary>
+	public Vector3 Flicker { get; set; }
+
 	TimeSince _age;
 	SpriteRenderer _sprite;
+	LineRenderer _line;
+	Color _lineColour;
 	float _size;
 
 	protected override void OnStart()
@@ -21,6 +28,8 @@ public sealed class Q3Effect : Component
 		_age = 0;
 		_sprite = GetComponent<SpriteRenderer>();
 		if ( _sprite.IsValid() ) _size = _sprite.Size.x;
+		_line = GetComponent<LineRenderer>();
+		if ( _line.IsValid() ) _lineColour = _line.Color.Evaluate( 0 );
 	}
 
 	protected override void OnUpdate()
@@ -30,6 +39,14 @@ public sealed class Q3Effect : Component
 			if ( Frames is { Length: > 0 } ) _sprite.Sprite = Frames[Math.Min( Frames.Length - 1, (int)(_age / Life * Frames.Length) )];
 			if ( Grow != 0 ) _sprite.Size = _size + Grow * _age;
 			if ( Fade > 0 ) _sprite.Color = _sprite.Color.WithAlpha( Fade * MathF.Max( 0, 1 - _age / Life ) );
+		}
+		if ( _line.IsValid() && (Fade > 0 || Flicker.y != 0 || Scroll != 0) )
+		{
+			float bright = Flicker.y != 0 ? MathF.Max( 0, Flicker.x + Flicker.y * MathF.Sin( RealTime.Now * Flicker.z * MathF.PI * 2 ) ) : 1;
+			if ( Fade > 0 ) bright *= Fade * MathF.Max( 0, 1 - _age / Life );
+			// additive beams fade by colour, as the game's GL_ONE GL_ONE blend does
+			_line.Color = new Color( _lineColour.r * bright, _lineColour.g * bright, _lineColour.b * bright, _lineColour.a );
+			if ( Scroll != 0 ) _line.Texturing = _line.Texturing with { Offset = RealTime.Now * Scroll };
 		}
 		if ( Drift != default ) WorldPosition += Drift * Time.Delta;
 		if ( _age >= Life ) GameObject.Destroy();
@@ -42,10 +59,10 @@ public static class Effects
 	static readonly Dictionary<string, Texture> Pictures = new();
 
 	/// <summary>A game picture as a texture, made once. The mounted .vtex loads too late for a short effect.</summary>
-	internal static Texture Picture( GameData data, string name, bool glow = false )
+	internal static Texture Picture( GameData data, string name, bool glow = false, bool turned = false )
 	{
 		if ( data.FindImage( name ) is not { } path ) return null;
-		var key = $"{data.Dir}/{path}{(glow ? "#glow" : "")}";
+		var key = $"{data.Dir}/{path}{(glow ? "#glow" : "")}{(turned ? "#turned" : "")}";
 		if ( !Pictures.TryGetValue( key, out var texture ) || !texture.IsValid() )
 		{
 			// decoded up front: a streamed texture arrives after a short effect is over
@@ -53,9 +70,25 @@ public static class Effects
 			if ( image is null ) return null;
 			// black is clear: the game adds the picture to what is behind it
 			if ( glow ) for ( int i = 0; i + 3 < image.Pixels.Length; i += 4 ) image.Pixels[i + 3] = Math.Max( image.Pixels[i], Math.Max( image.Pixels[i + 1], image.Pixels[i + 2] ) );
+			if ( turned ) image = Turn( image );
 			Pictures[key] = texture = Texture.Create( image.Width, image.Height ).WithData( image.Pixels ).WithMips().Finish();
 		}
 		return texture;
+	}
+
+	/// <summary>
+	/// The picture turned a quarter: the game lays a beam picture's width along the beam, a line renderer lays its height
+	/// along it (an unturned rail core showed as bars across the beam).
+	/// </summary>
+	static IdTech3.Formats.ImageData Turn( IdTech3.Formats.ImageData image )
+	{
+		int w = image.Width, h = image.Height;
+		var from = image.Pixels;
+		var to = new byte[from.Length];
+		for ( int y = 0; y < h; y++ )
+			for ( int x = 0; x < w; x++ )
+				Array.Copy( from, (y * w + x) * 4, to, (x * h + y) * 4, 4 );
+		return new IdTech3.Formats.ImageData { Width = h, Height = w, Mips = { to }, HasAlpha = image.HasAlpha };
 	}
 
 	internal static GameObject Make( string name, Vector3 at, float life )
@@ -85,11 +118,12 @@ public static class Effects
 		return Sandbox.Sound.Play( sound, at );
 	}
 
-	internal static SoundHandle Play( string game, string path, Vector3 at )
+	internal static SoundHandle Play( string game, string path, Vector3 at, bool loop = false )
 	{
 		if ( path is null ) return null;
-		if ( !Sounds.TryGetValue( (game, path), out var sound ) || !sound.IsValid() )
-			Sounds[(game, path)] = sound = GameData.Find( game )?.PositionalSound( path );
+		var key = loop ? path + ".loop" : path;
+		if ( !Sounds.TryGetValue( (game, key), out var sound ) || !sound.IsValid() )
+			Sounds[(game, key)] = sound = GameData.Find( game )?.PositionalSound( path, loop );
 		return sound is null ? null : Emit( sound, at );
 	}
 
@@ -102,7 +136,7 @@ public static class Effects
 	}
 
 	/// <summary>A picture laid along the beam, scrolling like the game's lightning shader.</summary>
-	public static void Beam( string game, string picture, Vector3 from, Vector3 to, Color colour, float width, float life )
+	public static LineRenderer Beam( string game, string picture, Vector3 from, Vector3 to, Color colour, float width, float life, float repeat = 4 )
 	{
 		var line = Make( "beam", from, life ).AddComponent<LineRenderer>();
 		line.UseVectorPoints = true;
@@ -112,11 +146,12 @@ public static class Effects
 		line.Additive = true;
 		line.Lighting = false;
 		line.CastShadows = false;
-		if ( GameData.Find( game ) is { } data && Picture( data, picture, true ) is { } texture )
+		if ( GameData.Find( game ) is { } data && Picture( data, picture, true, true ) is { } texture )
 		{
 			line.Opaque = false;
-			line.Texturing = line.Texturing with { Texture = texture, UnitsPerTexture = width * 4, Scroll = 0 };
+			line.Texturing = line.Texturing with { Texture = texture, UnitsPerTexture = width * repeat, Scroll = 0 };
 		}
+		return line;
 	}
 
 	static Texture _soft;
@@ -125,13 +160,14 @@ public static class Effects
 	static Texture Soft()
 	{
 		if ( _soft.IsValid() ) return _soft;
-		const int W = 4, H = 32;
+		// the fade runs across x: a line renderer lays a texture's x across the beam
+		const int W = 32, H = 4;
 		var pixels = new byte[W * H * 4];
-		for ( int y = 0; y < H; y++ )
+		for ( int x = 0; x < W; x++ )
 		{
-			float t = MathF.Abs( (y + 0.5f) / H * 2 - 1 );
+			float t = MathF.Abs( (x + 0.5f) / W * 2 - 1 );
 			byte a = (byte)(255 * MathF.Pow( 1 - t, 1.6f ));
-			for ( int x = 0; x < W; x++ ) { int i = (y * W + x) * 4; pixels[i] = pixels[i + 1] = pixels[i + 2] = 255; pixels[i + 3] = a; }
+			for ( int y = 0; y < H; y++ ) { int i = (y * W + x) * 4; pixels[i] = pixels[i + 1] = pixels[i + 2] = 255; pixels[i + 3] = a; }
 		}
 		return _soft = Texture.Create( W, H ).WithData( pixels ).WithMips().Finish();
 	}
