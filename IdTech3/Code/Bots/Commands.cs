@@ -13,6 +13,16 @@ public sealed partial class Q3Match
 
 	static PlayerController LocalPlayer => Current?.GetAllComponents<PlayerController>().FirstOrDefault( p => !p.IsProxy );
 
+	/// <summary>q3_say hello there: the bots hear it and one answers, from the chat files.</summary>
+	[ConCmd( "q3_say" )]
+	public static void PlayerSays( string text = "" )
+	{
+		if ( string.IsNullOrWhiteSpace( text ) ) return;
+		var who = LocalPlayer?.GameObject.Name ?? "Player";
+		Current?.GetAllComponents<Q3Match>().FirstOrDefault()?.Say( $"{who}: {text}" );
+		Bot.Heard( text, who );
+	}
+
 	/// <summary>q3_addbot sarge [skill 1-5]</summary>
 	[ConCmd( "q3_addbot" )]
 	public static void AddBot( string name, int skill = 0 )
