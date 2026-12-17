@@ -123,11 +123,14 @@ public static class Arsenal
 			switch ( weapon.Class )
 			{
 				case "weapon_railgun":
+					Effects.Glow( muzzle, end, new Color( 1, 0.15f, 0.1f, 0.6f ), 9, Q3Settings.RailTime / 1000 );
 					Effects.Beam( muzzle, end, new Color( 1, 0.1f, 0.05f ), 5, Q3Settings.RailTime / 1000 );
+					Effects.Light( end + (muzzle - end).Normal * 12, new Color( 1, 0.1f, 0.05f ), 220, 0.4f );
 					Effects.Beam( muzzle, end, new Color( 1, 1, 1 ), 1.5f, 0.35f );
 					WeaponFx.RailSpiral( game, muzzle, end );
 					break;
 				case "weapon_lightning":
+					Effects.Glow( muzzle, end, new Color( 0.35f, 0.5f, 1, 0.55f ), 9, 0.06f );
 					Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, new Color( 0.7f, 0.8f, 1 ), Sandbox.Game.Random.Float( 8, 11 ), 0.06f );
 					break;
 				case "weapon_machinegun" or "weapon_shotgun" when weapon.Pellets == 1 || i < 3:

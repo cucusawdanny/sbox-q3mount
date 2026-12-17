@@ -112,6 +112,37 @@ public static class Effects
 		}
 	}
 
+	static Texture _soft;
+
+	/// <summary>A soft edge: bright along the middle, clear at the sides (a line has no glow of its own).</summary>
+	static Texture Soft()
+	{
+		if ( _soft.IsValid() ) return _soft;
+		const int W = 4, H = 32;
+		var pixels = new byte[W * H * 4];
+		for ( int y = 0; y < H; y++ )
+		{
+			float t = MathF.Abs( (y + 0.5f) / H * 2 - 1 );
+			byte a = (byte)(255 * MathF.Pow( 1 - t, 1.6f ));
+			for ( int x = 0; x < W; x++ ) { int i = (y * W + x) * 4; pixels[i] = pixels[i + 1] = pixels[i + 2] = 255; pixels[i + 3] = a; }
+		}
+		return _soft = Texture.Create( W, H ).WithData( pixels ).WithMips().Finish();
+	}
+
+	/// <summary>A beam with a soft glowing edge, the way the game's beams shine.</summary>
+	public static void Glow( Vector3 from, Vector3 to, Color colour, float width, float life )
+	{
+		var line = Make( "beam", from, life ).AddComponent<LineRenderer>();
+		line.UseVectorPoints = true;
+		line.VectorPoints = [from, to];
+		line.Color = colour;
+		line.Width = width;
+		line.Lighting = false;
+		line.CastShadows = false;
+		line.Opaque = false;
+		line.Texturing = line.Texturing with { Texture = Soft(), UnitsPerTexture = 64, Scroll = 0 };
+	}
+
 	public static void Beam( Vector3 from, Vector3 to, Color colour, float width, float life )
 	{
 		var line = Make( "beam", from, life ).AddComponent<LineRenderer>();
