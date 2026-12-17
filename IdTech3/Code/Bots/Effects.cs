@@ -42,15 +42,17 @@ public static class Effects
 	static readonly Dictionary<string, Texture> Pictures = new();
 
 	/// <summary>A game picture as a texture, made once. The mounted .vtex loads too late for a short effect.</summary>
-	internal static Texture Picture( GameData data, string name )
+	internal static Texture Picture( GameData data, string name, bool glow = false )
 	{
 		if ( data.FindImage( name ) is not { } path ) return null;
-		var key = $"{data.Dir}/{path}";
+		var key = $"{data.Dir}/{path}{(glow ? "#glow" : "")}";
 		if ( !Pictures.TryGetValue( key, out var texture ) || !texture.IsValid() )
 		{
 			// decoded up front: a streamed texture arrives after a short effect is over
 			var image = data.LoadImage( path )?.ToRgba();
 			if ( image is null ) return null;
+			// black is clear: the game adds the picture to what is behind it
+			if ( glow ) for ( int i = 0; i + 3 < image.Pixels.Length; i += 4 ) image.Pixels[i + 3] = Math.Max( image.Pixels[i], Math.Max( image.Pixels[i + 1], image.Pixels[i + 2] ) );
 			Pictures[key] = texture = Texture.Create( image.Width, image.Height ).WithData( image.Pixels ).WithMips().Finish();
 		}
 		return texture;
@@ -90,6 +92,24 @@ public static class Effects
 		light.LightColor = colour;
 		light.Radius = radius;
 		light.Shadows = false;
+	}
+
+	/// <summary>A picture laid along the beam, scrolling like the game's lightning shader.</summary>
+	public static void Beam( string game, string picture, Vector3 from, Vector3 to, Color colour, float width, float life )
+	{
+		var line = Make( "beam", from, life ).AddComponent<LineRenderer>();
+		line.UseVectorPoints = true;
+		line.VectorPoints = [from, to];
+		line.Color = colour;
+		line.Width = width;
+		line.Additive = true;
+		line.Lighting = false;
+		line.CastShadows = false;
+		if ( GameData.Find( game ) is { } data && Picture( data, picture, true ) is { } texture )
+		{
+			line.Opaque = false;
+			line.Texturing = line.Texturing with { Texture = texture, UnitsPerTexture = width * 4, Scroll = 0 };
+		}
 	}
 
 	public static void Beam( Vector3 from, Vector3 to, Color colour, float width, float life )
