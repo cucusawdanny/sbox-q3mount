@@ -114,7 +114,7 @@ public static class Arsenal
 			switch ( weapon.Class )
 			{
 				case "weapon_railgun":
-					Effects.Beam( muzzle, end, new Color( 0.3f, 1, 0.4f ), 4, 0.6f );
+					Effects.Beam( muzzle, end, new Color( 0.3f, 1, 0.4f ), 4, Q3Settings.RailTime / 1000 );
 					Effects.Beam( muzzle, end, new Color( 1, 1, 1 ), 1.5f, 0.35f );
 					WeaponFx.RailSpiral( game, muzzle, end );
 					break;

@@ -120,7 +120,7 @@ public static class Effects
 			"weapon_gauntlet" => (null, 0f, false),
 			_ => ("gfx/damage/burn_med_mrk", 64f, false)
 		};
-		if ( name is null || GameData.Find( game ) is not { } data || Picture( data, name ) is not { } picture ) return;
+		if ( !Q3Settings.Marks || name is null || GameData.Find( game ) is not { } data || Picture( data, name ) is not { } picture ) return;
 
 		var key = $"{data.Dir}/{name}";
 		if ( !Marks.TryGetValue( key, out var model ) || model.IsError )

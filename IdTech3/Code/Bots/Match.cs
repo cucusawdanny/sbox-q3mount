@@ -105,7 +105,7 @@ public sealed partial class Q3Match : Component
 			Say( $"The {Name( flag.Team )} flag was dropped" );
 		}
 
-		if ( Mode == Q3Mode.Deathmatch && killer is not null && killer.Score >= FragLimit ) Win( killer.DisplayName );
+		if ( Mode == Q3Mode.Deathmatch && killer is not null && killer.Score >= (Q3Settings.FragLimit >= 0 ? Q3Settings.FragLimit : FragLimit) ) Win( killer.DisplayName );
 	}
 
 	static string Name( int team ) => team == Red ? "red" : "blue";
@@ -114,7 +114,7 @@ public sealed partial class Q3Match : Component
 	{
 		if ( team == Red ) RedScore += amount;
 		if ( team == Blue ) BlueScore += amount;
-		int limit = Mode == Q3Mode.CaptureTheFlag ? CaptureLimit : FragLimit;
+		int limit = Mode == Q3Mode.CaptureTheFlag ? (Q3Settings.CaptureLimit >= 0 ? Q3Settings.CaptureLimit : CaptureLimit) : (Q3Settings.FragLimit >= 0 ? Q3Settings.FragLimit : FragLimit);
 		if ( RedScore >= limit ) Win( "Red team" );
 		if ( BlueScore >= limit ) Win( "Blue team" );
 	}

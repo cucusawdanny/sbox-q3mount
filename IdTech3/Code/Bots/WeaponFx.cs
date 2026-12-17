@@ -118,7 +118,8 @@ public static class WeaponFx
 		var model = Model.Load( data.ResourcePath( $"models/weapons2/shells/{name}.md3", ".vmdl" ) );
 		if ( model is null || model.IsError ) return;
 
-		var go = Effects.Make( "shell", at, 1.5f );
+		if ( Q3Settings.BrassTime <= 0 ) return;
+		var go = Effects.Make( "shell", at, Q3Settings.BrassTime / 1000 );
 		go.AddComponent<ModelRenderer>().Model = model;
 		go.AddComponent<Q3Gib>().Velocity = right * Sandbox.Game.Random.Float( 60, 120 ) + up * Sandbox.Game.Random.Float( 60, 140 );
 	}

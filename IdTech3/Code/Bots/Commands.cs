@@ -15,7 +15,7 @@ public sealed partial class Q3Match
 
 	/// <summary>q3_addbot sarge [skill 1-5]</summary>
 	[ConCmd( "q3_addbot" )]
-	public static void AddBot( string name, int skill = 3 )
+	public static void AddBot( string name, int skill = 0 )
 	{
 		if ( !Networking.IsHost || Current?.GetAllComponents<BotMap>().FirstOrDefault() is not { } map
 			|| GameData.Find( map.Game ) is not { } game ) return;
@@ -29,7 +29,7 @@ public sealed partial class Q3Match
 		}
 
 		var go = prefab.Clone( Sandbox.Game.Random.FromArray( spawns ).WorldPosition );
-		if ( go.GetComponent<Bot>() is { } bot ) bot.Skill = Math.Clamp( skill, 1, 5 );
+		if ( go.GetComponent<Bot>() is { } bot ) bot.Skill = skill > 0 ? Math.Clamp( skill, 1, 5 ) : Q3Settings.Skill;
 		go.NetworkSpawn();
 	}
 

@@ -44,7 +44,7 @@ public sealed class ItemSpot : Component
 	public float SecondsLeft => _taken ? MathF.Max( 0, _back.Relative ) : 0;
 
 	/// <summary>Quake III's respawn times in seconds.</summary>
-	float RespawnTime => ClassName switch
+	float RespawnTime => Q3Settings.ItemRespawnTime > 0 ? Q3Settings.ItemRespawnTime : ClassName switch
 	{
 		_ when ClassName.StartsWith( "weapon_" ) => 5,
 		_ when ClassName.StartsWith( "ammo_" ) => 40,
@@ -57,6 +57,7 @@ public sealed class ItemSpot : Component
 	{
 		_taken = true;
 		if ( Dropped ) GameObject.Destroy();
+		// items that do not come back (the setting) stay gone
 		_back = RespawnTime;
 		Show( false );
 	}
@@ -74,7 +75,7 @@ public sealed class ItemSpot : Component
 			GameObject.Destroy();
 			return;
 		}
-		if ( _taken && _back )
+		if ( _taken && _back && Q3Settings.ItemRespawn )
 		{
 			_taken = false;
 			Show( true );

@@ -62,7 +62,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	[Property] public string Script { get; set; }
 	[Property] public float Health { get; set; } = 125;
 
-	const float SightRange = 2000, RespawnDelay = 3;
+	const float SightRange = 2000;
 
 	/// <summary>Difficulty, 1 to 5.</summary>
 	[Property, Range( 1, 5 )] public int Skill { get; set; } = 3;
@@ -277,9 +277,9 @@ public sealed partial class Bot : Component, Component.IDamageable
 		}
 
 		// team mates cannot hurt each other
-		if ( Match.Teams && damage.Attacker?.GetComponent<Bot>() is { } friend && friend != this && friend.Team == Team ) return;
+		if ( !Q3Settings.FriendlyFire && Match.Teams && damage.Attacker?.GetComponent<Bot>() is { } friend && friend != this && friend.Team == Team ) return;
 
-		float amount = damage.Damage;
+		float amount = damage.Damage * Q3Settings.DamageScale;
 		if ( Powered( "item_enviro" ) ) amount *= 0.5f;
 		// armor takes two thirds
 		float saved = MathF.Min( Armor, amount * 0.66f );
@@ -299,7 +299,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		Match.Killed( this, damage.Attacker, damage.Attacker?.GetComponent<Bot>()?.WeaponName );
 		if ( _weapon is not null ) ItemSpot.Drop( Game, _weapon.Class, Origin );
 		_dead = true;
-		_respawn = RespawnDelay;
+		_respawn = Q3Settings.Respawn ? Q3Settings.RespawnDelay : Q3Settings.CorpseTime;
 		_enemy = null;
 		_steps = null;
 		Velocity = Vector3.Zero;
@@ -316,7 +316,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		if ( _gibbed ) return;
 		_gibbed = true;
 		ShowBody( false );
-		Effects.Gibs( Game, Origin );
+		if ( Q3Settings.Gibs ) Effects.Gibs( Game, Origin );
 	}
 
 	void ShowBody( bool shown )
@@ -367,6 +367,11 @@ public sealed partial class Bot : Component, Component.IDamageable
 		_weapon = Arsenal.Machinegun;
 		_ammo.Clear();
 		_ammo["INVENTORY_BULLETS"] = 100;
+		if ( Q3Settings.AllWeapons )
+		{
+			foreach ( var weapon in Arsenal.All.Where( w => !_weapons.Contains( w ) ) ) _weapons.Add( weapon );
+			foreach ( var weapon in Arsenal.All.Where( w => w.AmmoInventory is not null ) ) _ammo[weapon.AmmoInventory] = Math.Max( _ammo.GetValueOrDefault( weapon.AmmoInventory ), weapon.Loaded );
+		}
 		_powerups.Clear();
 		_dead = false;
 		_planner = null;
@@ -508,7 +513,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 				ChooseWeapon( (target - eye).Length );
 				return;
 			}
-			_ammo[slot]--;
+			if ( !Q3Settings.InfiniteAmmo ) _ammo[slot]--;
 		}
 		_nextShot = _weapon.Interval / (Powered( "item_haste" ) ? 1.3f : 1);
 
@@ -569,7 +574,12 @@ public sealed partial class Bot : Component, Component.IDamageable
 
 		if ( _dead )
 		{
-			if ( _respawn ) Respawn();
+			if ( _respawn )
+			{
+				// without respawning, the corpse goes after a while
+				if ( Q3Settings.Respawn ) Respawn();
+				else GameObject.Destroy();
+			}
 			return;
 		}
 
@@ -717,7 +727,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	/// <summary>Say a line of this kind from the bot's chat file.</summary>
 	public void Chat( string type, string about )
 	{
-		if ( _spoke < 8 || Sandbox.Game.Random.Float() > Trait( "CHARACTERISTIC_CHAT_" + (type.StartsWith( "kill" ) ? "KILL" : "DEATH"), 0.3f ) * 0.5f ) return;
+		if ( !Q3Settings.Chat || _spoke < 8 || Sandbox.Game.Random.Float() > Trait( "CHARACTERISTIC_CHAT_" + (type.StartsWith( "kill" ) ? "KILL" : "DEATH"), 0.3f ) * 0.5f ) return;
 		if ( Text( "CHARACTERISTIC_CHAT_FILE" ) is not { } file || GameData.Find( Game ) is not { } game ) return;
 
 		_chat ??= BotFileReader.Load( game.Fs.ReadText, $"botfiles/{file}" );
