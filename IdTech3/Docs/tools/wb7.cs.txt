@@ -1,0 +1,4 @@
+var scene = Game.ActiveScene; var bot = scene.GetAllComponents<IdTech3.Bot>().First(); var player = scene.GetAllComponents<PlayerController>().First();
+var l = new List<string>{ $"bot {bot.WorldPosition} player {player.WorldPosition} cam {scene.Camera.WorldPosition} rot {scene.Camera.WorldRotation.Angles()} hp {bot.Health}" };
+foreach ( var r in bot.GameObject.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) ) l.Add( $"{r.GameObject.Name} en={r.Enabled} pos={r.WorldPosition}" );
+return l;

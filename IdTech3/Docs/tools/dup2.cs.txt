@@ -1,0 +1,5 @@
+var r = new List<string>();
+foreach ( var p in new[] { "baseq3_sarge", "missionpack_sarge", "baseq3_xaero", "missionpack_xaero", "missionpack_ensig", "baseq3_ensig" } )
+  r.Add( $"{p}: {(PrefabFile.Load( $"mount://quake3/entities/npcs/{p}.prefab" ) is not null)}" );
+foreach ( var p in new[] { "baseq3_weapon_rocketlauncher", "missionpack_weapon_rocketlauncher" } ) r.Add( $"{p}: {(PrefabFile.Load( $"mount://quake3/entities/items/{p}.prefab" ) is not null)}" );
+return r;

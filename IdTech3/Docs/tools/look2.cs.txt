@@ -1,0 +1,4 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3500 );
+var scene = Game.ActiveScene; var p = scene.GetAllComponents<PlayerController>().First(); p.ThirdPerson = false;
+var it = scene.GetAllComponents<IdTech3.ItemSpot>().First( i => i.ClassName == "item_armor_shard" ).WorldPosition;
+p.WorldPosition = it + new Vector3( -45, 0, -15 ); p.EyeAngles = new Angles( 6, 0, 0 ); await Task.Delay( 1200 ); return it.ToString();

@@ -1,0 +1,12 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3500 );
+var scene = Game.ActiveScene; var sp = scene.GetAllComponents<SpawnPoint>().First().WorldPosition; var r = new List<string>();
+foreach ( var name in new[] { "weapon_shotgun", "weapon_machinegun", "weapon_rocketlauncher" } )
+{
+  var go = GameObject.Clone( PrefabFile.Load( $"mount://quake3/entities/items/baseq3_{name}.prefab" ), new Transform( sp + Vector3.Up * 60 ) );
+  var w = go.GetComponent<IdTech3.Q3PlayerWeapon>(); if ( w is null ) { r.Add( name + " no component" ); continue; }
+  int before = w.Rounds; var sw = System.Diagnostics.Stopwatch.StartNew(); var t0 = Time.Now;
+  while ( sw.Elapsed.TotalSeconds < 2 ) { w.FirePrimary( null ); await Task.Delay( 5 ); }
+  r.Add( $"{name}: fired {before - w.Rounds} in 2 s real, scene time {Time.Now - t0:0.0}, interval {w.PrimaryDelay}" );
+  go.Destroy();
+}
+return r;

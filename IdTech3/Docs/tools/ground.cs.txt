@@ -1,0 +1,12 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3ctf1.bsp.scene" ) ); await Task.Delay( 3000 );
+var scene = Game.ActiveScene; var res = new List<string>(); int bad = 0, n = 0;
+foreach ( var s in scene.GetAllComponents<IdTech3.ItemSpot>().Take( 43 ) )
+{
+  var feet = s.WorldPosition - Vector3.Up * 15;
+  var a = scene.Trace.Ray( feet + Vector3.Up * 8, feet + Vector3.Down * 8 ).WithoutTags( "npc", "player", "trigger", "missile" ).Run();
+  var b = scene.Trace.Ray( feet + Vector3.Up * 8, feet + Vector3.Down * 8 ).Run();
+  var c = scene.Trace.Ray( feet + Vector3.Up * 8, feet + Vector3.Down * 300 ).Run();
+  n++; if ( !a.Hit ) { bad++; if ( res.Count < 8 ) res.Add( $"{s.ClassName} {feet}: filtered hit {a.Hit}, unfiltered {b.Hit} ({b.GameObject?.Name} tags {(b.GameObject is null ? "" : string.Join( ",", b.GameObject.Tags.TryGetAll() ))}), 300 down {c.Hit} at {c.Distance:0}" ); }
+}
+res.Add( $"{bad} of {n} item feet positions have no floor within 8 below by the filtered ray" );
+return res;

@@ -1,0 +1,19 @@
+var scene = Game.ActiveScene; var vv = scene.GetAllComponents<IdTech3.ViewVolumes>().First();
+var player = scene.GetAllComponents<PlayerController>().First();
+var res = new List<string>();
+foreach ( var v in vv.Volumes.Where( v => !v.Liquid ) )
+{
+  // corners from three planes is heavy: sample a grid near map for an inside point
+  Vector3? at = null;
+  for ( float x = -3000; x < 3000 && at is null; x += 64 ) for ( float y = -3000; y < 3000 && at is null; y += 64 ) for ( float z = -1000; z < 600 && at is null; z += 32 )
+    if ( IdTech3.ViewVolumes.Contains( v, new Vector3( x, y, z ) ) ) at = new Vector3( x, y, z );
+  res.Add( $"fog colour {v.Colour} depth {v.Depth} sample {at}" );
+  if ( at is { } p && res.Count < 3 ) {
+    int fogged = 0;
+    for ( int i = 0; i < 60; i++ ) { player.WorldPosition = p - Vector3.Up * 40; player.Body.Velocity = Vector3.Zero; await Task.Delay( 60 ); if ( vv.Fogged ) fogged++; }
+    res.Add( $"  camera {scene.Camera.WorldPosition} fogged {fogged}/60 underwater {vv.Underwater}" );
+    res.Add( "  shot " + p );
+    break;
+  }
+}
+return res;

@@ -1,0 +1,13 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3000 );
+var scene = Game.ActiveScene; foreach ( var p in scene.GetAllComponents<PlayerController>().ToArray() ) p.GameObject.Enabled = false;
+var sp = scene.GetAllComponents<SpawnPoint>().First().WorldPosition;
+var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( sp ) ).GetComponent<IdTech3.Bot>();
+bot.Roam = false; bot.Aggressive = false; await Task.Delay( 500 );
+var r = new List<string>{ $"falling speakers on map: {scene.GetAllComponents<IdTech3.Speaker>().Count( s => s.CharacterSound?.StartsWith( "falling" ) == true )}" };
+var rend = bot.GameObject.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).First();
+var B = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance; var sc = typeof( IdTech3.Bot ).GetField( "_screamed", B );
+bot.WorldPosition = sp + Vector3.Up * 1500;
+var frames = new HashSet<string>(); float minZ = 1e9f; bool screamed = false; var z0 = bot.WorldPosition.z; var t0 = Time.Now; float zPrev = z0;
+for ( int i = 0; i < 80; i++ ) { await Task.Delay( 50 ); var z = bot.WorldPosition.z; r.Add( $"{Time.Now-t0:0.00} z {z:0} model {System.IO.Path.GetFileNameWithoutExtension( rend.Model?.ResourcePath ?? "" )} scream {(bool)sc.GetValue( bot )}" ); if ( (bool)sc.GetValue( bot ) ) screamed = true; if ( i > 6 && MathF.Abs( z - zPrev ) < 1 && i > 30 ) break; zPrev = z; }
+r.Add( $"screamed {screamed} start z {z0:0} end z {bot.WorldPosition.z:0}" );
+return r.Where( ( x, i ) => i < 3 || i % 5 == 0 || i > r.Count - 3 );

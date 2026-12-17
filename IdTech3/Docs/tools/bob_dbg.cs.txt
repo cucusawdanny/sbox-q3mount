@@ -1,0 +1,28 @@
+var map = "q3dm19";
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( $"mount://quake3/baseq3/maps/{map}.bsp.scene" ) );
+await Task.Delay( 1200 );
+var scene = Game.ActiveScene;
+foreach ( var p in scene.GetAllComponents<PlayerController>().ToArray() ) p.GameObject.Enabled = false;
+var spawn = scene.GetAllComponents<SpawnPoint>().First().WorldPosition;
+var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( spawn ) ).GetComponent<IdTech3.Bot>();
+bot.Roam = false; bot.Aggressive = false;
+await Task.Delay( 400 );
+var aas = scene.GetAllComponents<IdTech3.BotMap>().First().Navigation;
+var list = aas.Reachability.Where( x => x.Travel == IdTech3.Formats.AasTravel.FuncBob ).ToArray();
+var r = new List<string>();
+r.Add( $"bobbers {scene.GetAllComponents<IdTech3.Bobbing>().Count()}: " + string.Join( " ", scene.GetAllComponents<IdTech3.Bobbing>().Select( b => $"[{b.WorldPosition.x:0},{b.WorldPosition.y:0},{b.WorldPosition.z:0} h{b.Height:0} p{b.Period:0.0}]" ) ) );
+foreach ( var idx in new[]{ 0, 15, 30, 0, 15, 30, 7, 22, 37 } )
+{
+	var reach = list[idx];
+	bot.Stop(); bot.WorldPosition = reach.Start; await Task.Delay( 100 + idx * 137 % 1700 );
+	var secs = bot.GoTo( reach.End );
+	r.Add( $"#{idx} start {reach.Start} end {reach.End} route {secs}" );
+	var t0 = Time.Now;
+	while ( bot.Travelling && Time.Now - t0 < 45 )
+	{
+		await Task.Delay( 1000 );
+		if ( (int)(Time.Now - t0) % 3 == 0 ) r.Add( $"  t{Time.Now - t0:0} bot {bot.WorldPosition}" );
+	}
+	r.Add( $"  end off {(bot.WorldPosition - reach.End)} after {Time.Now - t0:0}s" );
+}
+return r;

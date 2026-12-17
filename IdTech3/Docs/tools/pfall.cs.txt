@@ -1,0 +1,10 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3000 );
+var scene = Game.ActiveScene; var player = scene.GetAllComponents<PlayerController>().First(); var map = scene.GetAllComponents<IdTech3.BotMap>().First();
+var worn = player.GameObject.Components.GetOrCreate<IdTech3.Q3PlayerModel>(); worn.Wear( map.Game, "sarge" ); player.ThirdPerson = true;
+var sp = scene.GetAllComponents<SpawnPoint>().First().WorldPosition; player.WorldPosition = sp; await Task.Delay( 600 );
+var B = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance; var f = typeof( IdTech3.Q3PlayerModel ).GetField( "_screamed", B );
+var rend = worn.GameObject.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).First( x => x.GameObject.Name == "Model" );
+player.WorldPosition = sp + Vector3.Up * 1500; player.Body.Velocity = Vector3.Zero;
+var r = new List<string>(); bool scream = false; var t0 = Time.Now; var frames = new List<string>();
+for ( int i = 0; i < 60; i++ ) { await Task.Delay( 50 ); if ( (bool)f.GetValue( worn ) ) scream = true; if ( i % 6 == 0 ) frames.Add( $"{System.IO.Path.GetFileNameWithoutExtension( rend.Model?.ResourcePath ?? "" )}@z{player.WorldPosition.z:0}" ); }
+return new { scream, frames };

@@ -1,0 +1,3 @@
+var all = ResourceLibrary.GetAll<PrefabFile>().Where( p => p.ResourcePath.Contains( "baseq3_sarge" ) || p.ResourcePath.Contains( "weapon_rocketlauncher" ) ).Select( p => p.ResourcePath ).ToList();
+var mounts = Sandbox.Mounting.Directory.GetAll().Select( m => $"{m.Ident} installed {m.Available} mounted {m.Mounted}" ).Where( s => s.Contains( "q" ) || s.Contains( "id" ) ).ToList();
+return new { prefabs = all, mounts };

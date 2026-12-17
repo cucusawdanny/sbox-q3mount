@@ -1,0 +1,3 @@
+var scene = Game.ActiveScene; var player = scene.GetAllComponents<PlayerController>().First();
+_ = Task.Run( async () => { for ( int i = 0; i < 200; i++ ) { await GameTask.MainThread(); player.WorldPosition = new Vector3( 220, -1320, -480 ); player.Body.Velocity = Vector3.Zero; await Task.Delay( 30 ); } } );
+await Task.Delay( 1200 ); return scene.Camera.GameObject.Id.ToString();

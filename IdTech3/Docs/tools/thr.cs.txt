@@ -1,0 +1,3 @@
+var v = new IdTech3.ViewVolumes.Volume{ Depth = 200, Colour = new Vector3(0.5f,0.1f,0.1f) };
+foreach ( var (n,d) in new[]{ (new Vector3(1,0,0),100f),(new Vector3(-1,0,0),100f),(new Vector3(0,1,0),100f),(new Vector3(0,-1,0),100f),(new Vector3(0,0,1),100f),(new Vector3(0,0,-1),100f) } ) v.Sides.Add( new IdTech3.ViewVolumes.Plane{ Normal = n, Distance = d } );
+return new[]{ IdTech3.ViewVolumes.Through( v, new Vector3(-300,0,0), new Vector3(0,0,0) ), IdTech3.ViewVolumes.Through( v, new Vector3(-300,0,0), new Vector3(300,0,0) ), IdTech3.ViewVolumes.Through( v, new Vector3(-300,500,0), new Vector3(300,500,0) ), IdTech3.ViewVolumes.Through( v, new Vector3(-300,0,0), new Vector3(-250,0,0) ), IdTech3.ViewVolumes.Through( v, new Vector3(0,0,300), new Vector3(0,0,0) ) };

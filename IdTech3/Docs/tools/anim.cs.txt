@@ -1,0 +1,7 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3000 );
+var scene = Game.ActiveScene; var sp = scene.GetAllComponents<SpawnPoint>().ToList();
+var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( sp[0].WorldPosition ) ).GetComponent<IdTech3.Bot>();
+var player = scene.GetAllComponents<PlayerController>().First(); player.WorldPosition = sp[1].WorldPosition;
+var an = bot.GetComponent<IdTech3.BotAnimator>(); var vis = an.GetComponentInChildren<ModelRenderer>().GameObject; var r = new List<string>(); var prev = bot.WorldPosition;
+for ( int i = 0; i < 12; i++ ) { await Task.Delay( 700 ); r.Add( $"speed {(bot.WorldPosition - prev).WithZ( 0 ).Length / 0.7f:0} yaw {bot.WorldRotation.Yaw():0} model {vis.LocalRotation.Yaw():0} {vis.GetComponent<ModelRenderer>().Model?.Name}" ); prev = bot.WorldPosition; }
+return r;

@@ -1,0 +1,3 @@
+var scene = Game.ActiveScene; var player = scene.GetAllComponents<PlayerController>().First(); var r = new List<string>();
+foreach ( var c in player.GameObject.Components.GetAll( FindMode.EverythingInSelf ) ) { var p = Game.TypeLibrary.GetType( c.GetType() )?.GetProperty( "Health" ); r.Add( $"{c.GetType().Name} enabled {c.Enabled} health prop {(p is null ? "none" : p.GetValue( c )?.ToString())}" ); }
+return r;

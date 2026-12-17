@@ -1,0 +1,2 @@
+var scene = Game.ActiveScene; var p = scene.GetAllComponents<PlayerController>().First();
+p.ThirdPerson = false; p.WorldPosition = new Vector3( 598, 2096, 1 ); p.EyeAngles = new Angles( 0, 0, 0 ); await Task.Delay( 1500 ); return "ok";

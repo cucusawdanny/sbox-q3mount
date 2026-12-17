@@ -1,0 +1,14 @@
+var scene = Game.ActiveScene;
+var bot = scene.GetAllComponents<IdTech3.Bot>().First();
+var cn = typeof( IdTech3.Bot ).GetMethod( "CampNow", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance );
+var wf = typeof( IdTech3.Bot ).GetField( "_weapon", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance );
+bot.Pickup( "weapon_railgun" ); bot.Health = 125; bot.Roam = true;
+int tries = 0; while ( !(bool)cn.Invoke( bot, null ) && tries < 400 ) { tries++; await Task.Delay( 20 ); var f = typeof( IdTech3.Bot ).GetField( "_campAgain", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance ); f.SetValue( bot, (TimeUntil)0 ); }
+var r = new List<string>{ $"started camping after {tries} decisions: {bot.Camping}" };
+var t0 = Time.Now; while ( bot.Camping && Time.Now - t0 < 40 ) { await Task.Delay( 100 ); cn.Invoke( bot, null ); }
+r.Add( $"camped {Time.Now - t0:0.0}s then stopped: {!bot.Camping}" );
+// hurt interrupts
+tries = 0; while ( !(bool)cn.Invoke( bot, null ) && tries < 400 ) { tries++; var f = typeof( IdTech3.Bot ).GetField( "_campAgain", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance ); f.SetValue( bot, (TimeUntil)0 ); }
+await Task.Delay( 300 ); bot.Health = 90; cn.Invoke( bot, null );
+r.Add( $"after taking damage still camping: {bot.Camping}" );
+return r;

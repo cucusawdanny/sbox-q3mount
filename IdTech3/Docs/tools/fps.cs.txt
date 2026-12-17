@@ -1,0 +1,2 @@
+var n = 0; var t0 = Time.Now; var w = System.Diagnostics.Stopwatch.StartNew(); float maxDt = 0; for ( int i = 0; i < 40; i++ ) { await Task.Delay( 16 ); maxDt = MathF.Max( maxDt, Time.Delta ); }
+return new { realMs = w.ElapsedMilliseconds, gameSeconds = Time.Now - t0, timeDelta = Time.Delta, maxDt, fixedDelta = Game.ActiveScene.FixedDelta, scale = Game.ActiveScene.TimeScale };

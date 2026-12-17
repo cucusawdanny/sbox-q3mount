@@ -1,0 +1,12 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3ctf1.bsp.scene" ) ); await Task.Delay( 2500 );
+var scene = Game.ActiveScene; var vv = scene.GetAllComponents<IdTech3.ViewVolumes>().First(); var player = scene.GetAllComponents<PlayerController>().First();
+var map = scene.GetAllComponents<IdTech3.BotMap>().First();
+var worn = player.GameObject.Components.GetOrCreate<IdTech3.Q3PlayerModel>(); var ok = worn.Wear( map.Game, "sarge" );
+player.ThirdPerson = true;
+var p = new Vector3( 608, -992, 36 ); var fl = scene.Trace.Ray( p, p - Vector3.Up*90 ).WithoutTags("player","npc","trigger").Run().EndPosition;
+_ = Task.Run( async () => { for ( int i = 0; i < 400; i++ ) { await GameTask.MainThread(); player.WorldPosition = fl; player.Body.Velocity = Vector3.Zero; player.EyeAngles = new Angles( 20, 0, 0 ); await Task.Delay( 30 ); } } );
+await Task.Delay( 1500 );
+var r = new List<string>{ $"worn {ok} dressed {worn.Dressed} cam {scene.Camera.WorldPosition} body {player.WorldPosition} fogged {vv.Fogged}" };
+foreach ( var rr in worn.GameObject.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) ) r.Add( $"{rr.GameObject.Name} en {rr.Enabled} tint {rr.Tint} bounds {rr.Bounds.Center}" );
+r.Add( scene.Camera.GameObject.Id.ToString() );
+return r;

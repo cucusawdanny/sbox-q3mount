@@ -1,0 +1,1 @@
+await Task.Delay( 1000 ); return $"skill {IdTech3.Q3Settings.Skill} raw '{ConsoleSystem.GetValue( "q3_skill", "MISSING" )}' bots {IdTech3.Registry<IdTech3.Bot>.All.Count}";

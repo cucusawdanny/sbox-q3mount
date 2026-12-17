@@ -1,0 +1,17 @@
+var scene = Game.ActiveScene; var vv = scene.GetAllComponents<IdTech3.ViewVolumes>().First();
+var player = scene.GetAllComponents<PlayerController>().First();
+var res = new List<string>();
+foreach ( var z in new[]{ -300f, -400f, -500f, -600f } ) {
+  var p = new Vector3( 220, -1320, z );
+  var liquid = vv.Volumes.Any( v => v.Liquid && IdTech3.ViewVolumes.Contains( v, p ) );
+  var fog = vv.Volumes.Any( v => !v.Liquid && IdTech3.ViewVolumes.Contains( v, p ) );
+  var tr = scene.Trace.Ray( p, p + Vector3.Down * 2000 ).WithoutTags("player","npc","trigger").Run();
+  res.Add( $"z {z}: liquid {liquid} fog {fog} floor {tr.EndPosition.z}" );
+}
+player.WorldPosition = new Vector3( 220, -1320, -420 ); player.Transform.ClearInterpolation();
+await Task.Delay( 1200 );
+res.Add( $"player {player.WorldPosition} cam {scene.Camera.WorldPosition}" );
+var fovs = new List<string>();
+for ( int i = 0; i < 6; i++ ) { await Task.Delay( 350 ); fovs.Add( $"{scene.Camera.FieldOfView:0.00}" ); }
+res.Add( $"underwater {vv.Underwater} fogged {vv.Fogged} offset {vv.FovOffset:0.00} fovs {string.Join( ' ', fovs )}" );
+return res;

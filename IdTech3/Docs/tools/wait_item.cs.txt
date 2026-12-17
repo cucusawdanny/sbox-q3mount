@@ -1,0 +1,20 @@
+var file = await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm17.bsp.scene" );
+Game.ActiveScene.Load( file );
+await Task.Delay( 4000 );
+var sc = Game.ActiveScene;
+var spots = sc.GetAllComponents<IdTech3.ItemSpot>().Where( s => s.ClassName is "item_health_mega" or "item_armor_body" or "item_quad" ).ToList();
+var names = string.Join( ",", spots.Select( s => s.ClassName ) );
+var spot = spots.FirstOrDefault(); if ( spot is null ) return "no big item on map";
+spot.Take();
+var prefab = PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" );
+var sp = sc.GetAllComponents<SpawnPoint>().OrderBy( s => (s.WorldPosition - spot.WorldPosition).Length ).Skip( 1 ).First();
+var bot = GameObject.Clone( prefab, new Transform( sp.WorldPosition ) );
+var track = new List<string>(); float nearAt = -1; var t0 = Time.Now;
+for ( int i = 0; i < 70; i++ )
+{
+  await Task.Delay( 500 );
+  var d = (bot.WorldPosition - spot.WorldPosition).WithZ( 0 ).Length;
+  if ( i % 2 == 0 ) track.Add( $"{Time.Now - t0:0}s d={d:0} left={spot.SecondsLeft:0} goal={typeof(IdTech3.Bot).GetField("_goal",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(bot.GetComponent<IdTech3.Bot>())}" );
+  if ( d < 40 && nearAt < 0 ) nearAt = Time.Now - t0;
+}
+return new { names, spot = spot.ClassName, nearAt, backIn = spot.SecondsLeft, avail = spot.Available, track };

@@ -1,0 +1,13 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm17.bsp.scene" ) ); await Task.Delay( 3000 );
+var scene = Game.ActiveScene; foreach ( var p in scene.GetAllComponents<PlayerController>().ToArray() ) p.GameObject.Enabled = false;
+var bm = scene.GetAllComponents<IdTech3.BotMap>().First(); while ( bm.Router() is null ) await Task.Delay( 100 );
+var sp = scene.GetAllComponents<SpawnPoint>().First().WorldPosition;
+var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( sp ) ).GetComponent<IdTech3.Bot>(); bot.Roam = false; bot.Aggressive = false; IdTech3.Bot.Campers = false;
+await Task.Delay( 500 );
+var item = scene.GetAllComponents<IdTech3.ItemSpot>().First( i => i.ClassName == "item_armor_combat" );
+var r = new List<string>{ $"spawn {sp}, item {item.WorldPosition}" };
+var planned = bot.GoTo( item.WorldPosition ); r.Add( $"planned {planned}" );
+scene.TimeScale = 4; var t0 = Time.Now; float minz = 1e9f; int n = 0;
+while ( bot.Travelling && Time.Now - t0 < 90 ) { await Task.Delay( 250 ); minz = MathF.Min( minz, bot.WorldPosition.z ); if ( n++ % 8 == 0 ) r.Add( $"t{Time.Now - t0:0} {bot.WorldPosition} alive {bot.Alive}" ); }
+scene.TimeScale = 1; r.Add( $"end {bot.WorldPosition} alive {bot.Alive} travelling {bot.Travelling} minz {minz:0}" );
+return r;

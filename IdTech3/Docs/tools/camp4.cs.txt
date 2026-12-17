@@ -1,0 +1,7 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3000 );
+var scene = Game.ActiveScene; foreach ( var p in scene.GetAllComponents<PlayerController>().ToArray() ) p.GameObject.Enabled = false;
+var sp = scene.GetAllComponents<SpawnPoint>().ToArray(); var bots = new List<IdTech3.Bot>(); int k = 0;
+foreach ( var n in new[]{"sarge","xaero","anarki","grunt"} ) bots.Add( GameObject.Clone( PrefabFile.Load( $"mount://quake3/entities/npcs/baseq3_{n}.prefab" ), new Transform( sp[k++ % sp.Length].WorldPosition ) ).GetComponent<IdTech3.Bot>() );
+var was = new bool[bots.Count]; var ep = new int[bots.Count];
+for ( int i = 0; i < 2400; i++ ) { await Task.Delay( 50 ); for ( int j = 0; j < bots.Count; j++ ) { if ( bots[j].Camping && !was[j] ) ep[j]++; was[j] = bots[j].Camping; } }
+return bots.Select( ( b, j ) => $"{b.GameObject.Name} camping episodes {ep[j]} score {b.Score}" );

@@ -1,0 +1,13 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm19.bsp.scene" ) );
+await Task.Delay( 1500 );
+var scene = Game.ActiveScene; var r = new List<string>();
+var start = new Vector3( -328.6615f, -162.5802f, -353 );
+foreach ( var b in scene.GetAllComponents<IdTech3.Bobbing>() )
+{ var box = b.GetComponent<Collider>().GetWorldBounds(); var d = (box.ClosestPoint( start ) - start).WithZ(0).Length; if ( d < 600 ) r.Add( $"near {d:0}: pos {b.WorldPosition} h{b.Height} p{b.Period} axis {b.Axis} box {box.Mins}..{box.Maxs}" ); }
+for ( int i = 0; i < 10; i++ )
+{
+  await Task.Delay( 1000 );
+  foreach ( var b in scene.GetAllComponents<IdTech3.Bobbing>() )
+  { var box = b.GetComponent<Collider>().GetWorldBounds(); if ( (box.ClosestPoint( start ) - start).WithZ(0).Length < 250 ) r.Add( $"t{i} top {box.Maxs.z:0} (feet {start.z:0})" ); }
+}
+return r;

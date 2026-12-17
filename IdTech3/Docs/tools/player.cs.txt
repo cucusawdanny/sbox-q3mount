@@ -1,0 +1,35 @@
+// Segment 8: the player picks up each weapon on the map and can hurt a bot with it.
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) );
+await Task.Delay( 2500 );
+var scene = Game.ActiveScene;
+var results = new List<string>();
+var player = scene.GetAllComponents<PlayerController>().FirstOrDefault();
+if ( player is null ) return "no player in the scene";
+var inventory = player.GetComponent<BaseInventoryComponent>();
+if ( inventory is null ) return "player has no inventory: " + string.Join( ",", player.GameObject.Components.GetAll().Select( c => c.GetType().Name ) );
+
+foreach ( var w in IdTech3.Arsenal.All )
+{
+	var item = inventory.Pickup( $"mount://quake3/entities/items/baseq3_{w.Class}.prefab" );
+	results.Add( $"{w.Name}: {(item is IdTech3.Q3PlayerWeapon ? "OK" : "FAIL " + item?.GetType().Name)}" );
+}
+var spot = scene.GetAllComponents<IdTech3.ItemSpot>().First( s => s.ClassName == "weapon_rocketlauncher" );
+var rocket = inventory.Items.OfType<IdTech3.Q3PlayerWeapon>().FirstOrDefault( x => x.ClassName == "weapon_rocketlauncher" );
+var before = rocket?.Rounds;
+player.WorldPosition = spot.WorldPosition;
+await Task.Delay( 600 );
+results.Add( $"walk over launcher: rounds {before} -> {rocket?.Rounds}, spot taken {!spot.Available}" );
+
+var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( player.WorldPosition + Vector3.Forward * 120 ) ).GetComponent<IdTech3.Bot>();
+bot.Roam = false; bot.Aggressive = false;
+await Task.Delay( 500 );
+inventory.Switch( rocket, false );
+await Task.Delay( 1000 );
+var eye = player.EyePosition;
+player.EyeAngles = Rotation.LookAt( bot.WorldPosition + Vector3.Up * 20 - eye ).Angles();
+await Task.Delay( 100 );
+var had = rocket.Rounds;
+rocket.PrimaryAttack();
+await Task.Delay( 800 );
+results.Add( $"fire rocket: rounds {had} -> {rocket.Rounds}, bot hp {bot.Health:0}, active {inventory.ActiveItem?.DisplayName}" );
+return results;

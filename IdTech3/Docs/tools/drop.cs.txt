@@ -1,0 +1,45 @@
+// A dead bot leaves its weapon; a player and a bot can take it, and it expires.
+var scene = Game.ActiveScene;
+scene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) );
+PlayerController pc = null; for ( var i = 0; i < 100 && pc is null; i++ ) { await Task.Delay( 200 ); pc = scene.GetAllComponents<PlayerController>().FirstOrDefault(); }
+await Task.Delay( 1500 );
+var r = new List<string>();
+var spawns = scene.GetAllComponents<SpawnPoint>().ToArray();
+IdTech3.Bot Make( int i ) { var b = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( spawns[i].WorldPosition ) ).GetComponent<IdTech3.Bot>(); b.Roam = false; b.Aggressive = false; return b; }
+IdTech3.ItemSpot[] Drops() => scene.GetAllComponents<IdTech3.ItemSpot>().Where( s => s.Dropped ).ToArray();
+
+var victim = Make( 1 );
+await Task.Delay( 800 );
+var where = victim.WorldPosition;
+victim.Arm( "weapon_rocketlauncher" );
+await Task.Delay( 200 );
+victim.GetComponent<Component.IDamageable>().OnDamage( new DamageInfo( 150, null, null ) );
+await Task.Delay( 500 );
+var drop = Drops().FirstOrDefault();
+r.Add( $"alive {victim.Alive} hp {victim.Health} weapon {victim.WeaponName} game {victim.Game}" );
+r.Add( $"rocket carrier dies: drops {Drops().Length} {drop?.ClassName} {(drop is null ? 0 : (drop.WorldPosition - where).Length):0} away" );
+
+if ( drop is not null )
+{
+	pc.GameObject.WorldPosition = drop.WorldPosition - Vector3.Up * 16;
+	await Task.Delay( 800 );
+	var held = pc.GetComponent<BaseInventoryComponent>().Items.OfType<IdTech3.Q3PlayerWeapon>().Any( w => w.ClassName == "weapon_rocketlauncher" );
+	r.Add( $"player walks over: has launcher {held}, drops left {Drops().Length}" );
+}
+
+var plain = Make( 2 );
+await Task.Delay( 800 );
+var before = Drops().Length;
+plain.GetComponent<Component.IDamageable>().OnDamage( new DamageInfo( 150, null, null ) );
+await Task.Delay( 500 );
+r.Add( $"machinegun carrier dies: new drops {Drops().Length - before}" );
+
+pc.GameObject.WorldPosition = spawns[3].WorldPosition;
+IdTech3.ItemSpot.Drop( "quake3/baseq3", "weapon_railgun", spawns[4].WorldPosition + Vector3.Up * 24 );
+await Task.Delay( 200 );
+var n = Drops().Length;
+scene.TimeScale = 4;
+await Task.Delay( 4500 );
+scene.TimeScale = 1;
+r.Add( $"after 30 s: drops {n} -> {Drops().Length}" );
+return r;

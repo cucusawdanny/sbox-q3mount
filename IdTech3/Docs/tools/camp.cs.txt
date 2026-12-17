@@ -1,0 +1,16 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3000 );
+var scene = Game.ActiveScene; foreach ( var p in scene.GetAllComponents<PlayerController>().ToArray() ) p.GameObject.Enabled = false;
+var sp = scene.GetAllComponents<SpawnPoint>().First().WorldPosition;
+var res = new List<string>();
+foreach ( var name in new[]{ "sarge", "xaero" } )
+{
+  var bot = GameObject.Clone( PrefabFile.Load( $"mount://quake3/entities/npcs/baseq3_{name}.prefab" ), new Transform( sp ) ).GetComponent<IdTech3.Bot>();
+  bot.Aggressive = false; await Task.Delay( 300 );
+  var m = typeof( IdTech3.Bot ).GetMethod( "Trait", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance );
+  var camper = m.Invoke( bot, new object[]{ "CHARACTERISTIC_CAMPER", -1f } );
+  bot.Pickup( "weapon_railgun" ); bot.Pickup( "ammo_slugs" );
+  float campTime = 0, total = 0; int episodes = 0; bool was = false;
+  for ( int i = 0; i < 1200; i++ ) { await Task.Delay( 50 ); bot.Health = 125; total += 0.05f; if ( bot.Camping ) campTime += 0.05f; if ( bot.Camping && !was ) episodes++; was = bot.Camping; }
+  res.Add( $"{name} camper {camper} camping {campTime:0}s of {total:0}s episodes {episodes}" );
+}
+return res;

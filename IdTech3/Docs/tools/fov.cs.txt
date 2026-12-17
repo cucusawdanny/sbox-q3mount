@@ -1,0 +1,1 @@
+var c = Game.ActiveScene.Camera; return new { fov = c.FieldOfView, near = c.ZNear, size = c.ScreenRect.Size };

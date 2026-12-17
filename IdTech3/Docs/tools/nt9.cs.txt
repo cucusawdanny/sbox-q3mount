@@ -1,0 +1,8 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3500 );
+var p = Game.ActiveScene.GetAllComponents<PlayerController>().First(); var r = new List<string>();
+Sandbox.ConsoleSystem.SetValue( "npc_notarget", "1" ); await Task.Delay( 1200 );
+r.Add( $"get null-default: [{Sandbox.ConsoleSystem.GetValue( "npc_notarget", null )}] ?-default: [{Sandbox.ConsoleSystem.GetValue( "npc_notarget", "?" )}]" );
+var m = typeof( IdTech3.Q3Settings ).GetMethod( "Raw", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static );
+r.Add( "Raw: " + m.Invoke( null, new object[] { "npc_notarget", "fb" } ) );
+Sandbox.ConsoleSystem.SetValue( "npc_notarget", "0" );
+return r;

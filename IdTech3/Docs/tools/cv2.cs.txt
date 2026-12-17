@@ -1,0 +1,2 @@
+Sandbox.ConsoleSystem.SetValue( "q3_zzz_test", "1" );
+return new[] { "get " + Sandbox.ConsoleSystem.GetValue( "q3_zzz_test", "null" ), "notarget var " + Sandbox.ConsoleSystem.GetValue( "q3_notarget", "null" ) };

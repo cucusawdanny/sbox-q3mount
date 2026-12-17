@@ -1,0 +1,15 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) );
+await Task.Delay( 2000 );
+var r = new List<string>();
+r.Add( $"defaults skill {IdTech3.Q3Settings.Skill} respawn {IdTech3.Q3Settings.Respawn} delay {IdTech3.Q3Settings.RespawnDelay} rail {IdTech3.Q3Settings.RailTime}" );
+IdTech3.Q3Settings.Set( "q3_skill", "5" ); IdTech3.Q3Settings.Set( "q3_respawn", "0" ); IdTech3.Q3Settings.Set( "q3_corpse_time", "1" ); IdTech3.Q3Settings.Set( "q3_infinite_ammo", "1" );
+r.Add( $"set skill {IdTech3.Q3Settings.Skill} respawn {IdTech3.Q3Settings.Respawn} corpse {IdTech3.Q3Settings.CorpseTime} inf {IdTech3.Q3Settings.InfiniteAmmo}" );
+IdTech3.Q3Match.AddBot( "sarge" );
+var bot = IdTech3.Registry<IdTech3.Bot>.All.Last();
+r.Add( $"new bot skill {bot.Skill}" );
+bot.GameObject.GetComponent<Component.IDamageable>().OnDamage( new DamageInfo( 9999, null, null ) );
+await Task.Delay( 2500 );
+r.Add( $"bot destroyed after corpse time: {!bot.IsValid()}" );
+foreach ( var k in new[]{"q3_skill","q3_respawn","q3_corpse_time","q3_infinite_ammo"} ) IdTech3.Q3Settings.Set( k, null );
+r.Add( $"reset skill {IdTech3.Q3Settings.Skill} respawn {IdTech3.Q3Settings.Respawn}" );
+return r;

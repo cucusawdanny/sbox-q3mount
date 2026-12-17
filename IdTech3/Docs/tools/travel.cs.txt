@@ -1,0 +1,52 @@
+// Ride lifts, climb ladders and swim: for each such link in a map's .aas, put a bot at its start and send it to its end.
+var maps = new[] { "q3dm19", "q3dm14", "q3tourney6", "q3wxs3" };
+var kinds = new[] { IdTech3.Formats.AasTravel.Ladder, IdTech3.Formats.AasTravel.Swim, IdTech3.Formats.AasTravel.Elevator, IdTech3.Formats.AasTravel.FuncBob, IdTech3.Formats.AasTravel.WaterJump };
+var r = new List<string>();
+var clock = System.Diagnostics.Stopwatch.StartNew();
+foreach ( var map in maps )
+{
+	if ( clock.Elapsed.TotalSeconds > 100 ) { r.Add( $"stopped before {map}" ); break; }
+	Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( $"mount://quake3/baseq3/maps/{map}.bsp.scene" ) );
+	await Task.Delay( 1200 );
+	var scene = Game.ActiveScene;
+	foreach ( var p in scene.GetAllComponents<PlayerController>().ToArray() ) p.GameObject.Enabled = false;
+	var spawn = scene.GetAllComponents<SpawnPoint>().First().WorldPosition;
+	var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( spawn ) ).GetComponent<IdTech3.Bot>();
+	bot.Roam = false; bot.Aggressive = false;
+	await Task.Delay( 400 );
+	var aas = scene.GetAllComponents<IdTech3.BotMap>().First().Navigation;
+	if ( aas is null ) { r.Add( $"{map}: no aas" ); continue; }
+	var counts = kinds.Select( k => (k, list: aas.Reachability.Where( x => x.Travel == k ).ToArray()) ).Where( x => x.list.Length > 0 ).ToArray();
+	foreach ( var (kind, list) in counts )
+	{
+		var ok = 0; var tried = 0; var notes = new List<string>();
+		foreach ( var reach in list.Where( ( x, i ) => i % Math.Max( 1, list.Length / 3 ) == 0 ).Take( 3 ) )
+		{
+			tried++;
+			bot.Stop();
+			bot.WorldPosition = reach.Start;
+			await Task.Delay( 100 );
+			var seconds = bot.GoTo( reach.End );
+			if ( seconds is null ) { notes.Add( $"no route {reach.Start}->{reach.End}" ); continue; }
+			var deadline = Time.Now + seconds.Value * 1.5f + 20;
+			var rode = false;
+			while ( bot.Travelling && Time.Now < deadline )
+			{
+				await Task.Delay( 30 );
+				foreach ( var b in scene.GetAllComponents<IdTech3.Bobbing>() )
+				{
+					var box = b.GetComponent<Collider>().GetWorldBounds();
+					var feet = bot.WorldPosition;
+					if ( MathF.Abs( feet.z - box.Maxs.z ) < 30 && (feet - box.ClosestPoint( feet )).WithZ( 0 ).Length < 1 ) rode = true;
+				}
+			}
+			await Task.Delay( 300 );
+			if ( rode ) notes.Add( "rode" );
+			var off = bot.WorldPosition - reach.End;
+			if ( off.WithZ( 0 ).Length < 64 && MathF.Abs( off.z ) < 72 ) ok++;
+			else notes.Add( $"ended {off.WithZ( 0 ).Length:0} off, z {off.z:0}" );
+		}
+		r.Add( $"{map} {kind} x{list.Length}: {ok}/{tried} {string.Join( "; ", notes )}" );
+	}
+}
+return r;

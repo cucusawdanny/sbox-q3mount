@@ -1,0 +1,2 @@
+var all = Game.TypeLibrary.GetTypes().Where( t => t.FullName.StartsWith( "IdTech3" ) ).Select( t => t.Name ).ToList();
+return new { n = all.Count, sample = all.Take( 12 ), asm = typeof( IdTech3.Bot ).Assembly.GetName().Name, mounts = Sandbox.Mounting.Directory.GetAll().Select( m => m.Ident ).ToList() };

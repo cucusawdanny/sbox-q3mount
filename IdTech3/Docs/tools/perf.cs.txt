@@ -1,0 +1,25 @@
+// Segment 7: frame time with more and more bots on q3dm7 (editor unfocused, so compare runs, not absolute fps).
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm7.bsp.scene" ) );
+await Task.Delay( 2000 );
+var scene = Game.ActiveScene;
+foreach ( var p in scene.GetAllComponents<PlayerController>().ToArray() ) p.GameObject.Enabled = false;
+var spawns = scene.GetAllComponents<SpawnPoint>().ToArray();
+var names = new[] { "sarge", "anarki", "xaero", "grunt", "major", "visor", "doom", "keel" };
+var results = new List<string>(); var made = 0;
+var frames = 0; var clock = System.Diagnostics.Stopwatch.StartNew();
+foreach ( var count in new[] { 0, 10, 20, 50 } )
+{
+	while ( made < count )
+	{
+		GameObject.Clone( PrefabFile.Load( $"mount://quake3/entities/npcs/baseq3_{names[made % names.Length]}.prefab" ), new Transform( spawns[made % spawns.Length].WorldPosition ) );
+		made++;
+		await Task.Delay( 50 );
+	}
+	await Task.Delay( 15000 );
+	var times = new List<float>(); var gc = GC.CollectionCount( 0 ); var used = GC.GetTotalAllocatedBytes();
+	var until = Time.Now + 10;
+	while ( Time.Now < until ) { await Task.Delay( 1 ); if ( Time.Delta > 0 ) times.Add( Time.Delta * 1000 ); }
+	times.Sort();
+	results.Add( $"{count} bots: avg {times.Average():0.0} ms, 99th {times[(int)(times.Count * 0.99f)]:0.0} ms, {(GC.GetTotalAllocatedBytes() - used) / 1024 / Math.Max( 1, times.Count )} KB/frame, {GC.CollectionCount( 0 ) - gc} gcs" );
+}
+return results;

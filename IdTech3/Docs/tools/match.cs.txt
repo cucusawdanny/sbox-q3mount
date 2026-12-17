@@ -1,0 +1,24 @@
+// Segment 5: six bots play capture the flag on q3ctf1, then team deathmatch.
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3ctf1.bsp.scene" ) );
+await Task.Delay( 2000 );
+var scene = Game.ActiveScene;
+foreach ( var p in scene.GetAllComponents<PlayerController>().ToArray() ) p.GameObject.Enabled = false;
+var spawns = scene.GetAllComponents<SpawnPoint>().ToArray();
+var match = IdTech3.Q3Match.For( scene );
+match.Mode = IdTech3.Q3Mode.CaptureTheFlag;
+var names = new[] { "sarge", "anarki", "xaero", "grunt", "major", "visor" };
+var bots = names.Select( ( n, i ) => GameObject.Clone( PrefabFile.Load( $"mount://quake3/entities/npcs/baseq3_{n}.prefab" ),
+	new Transform( spawns[i * spawns.Length / names.Length].WorldPosition ) ).GetComponent<IdTech3.Bot>() ).ToArray();
+var seen = new HashSet<string>();
+scene.TimeScale = 4;
+var start = Time.Now;
+while ( Time.Now - start < 240 )
+{
+	cancellationToken.ThrowIfCancellationRequested();
+	await Task.Delay( 100 );
+	foreach ( var l in match.Feed ) seen.Add( l );
+}
+scene.TimeScale = 1;
+return new { flags = match.Flags.Count, red = match.RedScore, blue = match.BlueScore, teams = bots.Select( b => $"{b.DisplayName} t{b.Team} score {b.Score}" ).ToArray(),
+	took = seen.Count( l => l.Contains( " took the " ) ), captured = seen.Count( l => l.Contains( " captured " ) ), returned = seen.Count( l => l.Contains( "returned" ) ),
+	frags = seen.Count( l => l.Contains( " fragged " ) ), chat = seen.Where( l => l.Contains( ": " ) ).Take( 6 ).ToArray() };

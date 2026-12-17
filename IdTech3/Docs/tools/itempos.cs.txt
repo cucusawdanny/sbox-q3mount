@@ -1,0 +1,2 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 2500 );
+return Game.ActiveScene.GetAllComponents<IdTech3.ItemSpot>().Select( i => $"{i.ClassName} {i.WorldPosition.x:0} {i.WorldPosition.y:0} {i.WorldPosition.z:0}" ).ToList();

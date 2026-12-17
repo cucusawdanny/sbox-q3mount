@@ -1,0 +1,3 @@
+var t = typeof( IdTech3.Q3PlayerWeapon ).BaseType; var r = new List<string> { t.FullName };
+foreach ( var m in t.GetMembers( System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly ) ) if ( m.Name.ToLower().Contains( "fire" ) || m.Name.ToLower().Contains( "next" ) || m.Name.ToLower().Contains( "delay" ) || m.Name.ToLower().Contains( "attack" ) ) r.Add( m.MemberType + " " + m.Name );
+return r;

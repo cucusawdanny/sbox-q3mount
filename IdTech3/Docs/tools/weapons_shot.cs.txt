@@ -1,0 +1,15 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) );
+await Task.Delay( 2500 );
+var scene = Game.ActiveScene;
+var player = scene.GetAllComponents<PlayerController>().First();
+var inv = player.GetComponent<BaseInventoryComponent>();
+foreach ( var w in IdTech3.Arsenal.All ) inv.Pickup( $"mount://quake3/entities/items/baseq3_{w.Class}.prefab" );
+foreach ( var w in inv.Items.OfType<IdTech3.Q3PlayerWeapon>() ) w.Rounds = 100;
+var cls = "weapon_railgun";
+var weapon = inv.Items.OfType<IdTech3.Q3PlayerWeapon>().First( w => w.ClassName == cls );
+inv.Switch( weapon, false );
+await Task.Delay( 800 );
+var wall = player.EyePosition + player.EyeAngles.Forward * 600;
+weapon.PrimaryAttack();
+await Task.Delay( 70 );
+return "fired";

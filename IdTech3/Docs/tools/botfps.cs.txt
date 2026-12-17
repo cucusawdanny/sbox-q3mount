@@ -1,0 +1,8 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3000 );
+var scene = Game.ActiveScene; foreach ( var p in scene.GetAllComponents<PlayerController>().ToArray() ) p.GameObject.Enabled = false;
+var sp = scene.GetAllComponents<SpawnPoint>().ToList(); int n = 0;
+foreach ( var name in new[] { "sarge", "anarki", "xaero", "grunt", "major", "visor" } ) { var b = GameObject.Clone( PrefabFile.Load( $"mount://quake3/entities/npcs/baseq3_{name}.prefab" ), new Transform( sp[n++ % sp.Count].WorldPosition ) ).GetComponent<IdTech3.Bot>(); }
+IdTech3.BotAnimator.Built = 0; IdTech3.BotAnimator.BuiltMs = 0;
+var w = System.Diagnostics.Stopwatch.StartNew(); float worst = 0, sum = 0; int frames = 0; var buckets = new List<string>();
+while ( w.Elapsed.TotalSeconds < 30 ) { await Task.Delay( 1 ); worst = MathF.Max( worst, Time.Delta ); sum += Time.Delta; frames++; if ( frames % 300 == 0 ) buckets.Add( $"{w.Elapsed.TotalSeconds:0}s built {IdTech3.BotAnimator.Built} ({IdTech3.BotAnimator.BuiltMs:0} ms)" ); }
+return new { avgMs = sum / frames * 1000, worstMs = worst * 1000, built = IdTech3.BotAnimator.Built, builtMs = IdTech3.BotAnimator.BuiltMs, buckets = buckets.Take(6) };

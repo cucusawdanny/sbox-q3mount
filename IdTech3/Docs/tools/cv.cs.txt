@@ -1,0 +1,1 @@
+return new { skill = ConsoleSystem.GetValue( "q3_skill" ) };

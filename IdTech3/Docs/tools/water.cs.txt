@@ -1,0 +1,22 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm12.bsp.scene" ) );
+await Task.Delay( 2500 );
+var scene = Game.ActiveScene;
+var vv = scene.GetAllComponents<IdTech3.ViewVolumes>().First();
+var res = new List<string>{ $"volumes liquid {vv.Volumes.Count( v => v.Liquid )} fog {vv.Volumes.Count( v => !v.Liquid )}" };
+var player = scene.GetAllComponents<PlayerController>().First();
+var water = scene.GetAllComponents<IdTech3.Liquid>().First( l => l.Type == IdTech3.LiquidType.Water );
+var b = water.GetComponent<Collider>().LocalBounds; var wb = water.WorldTransform.PointToWorld( b.Center );
+res.Add( $"water bounds {b.Mins} {b.Maxs} center {wb}" );
+// find a point inside a liquid volume
+Vector3? inside = null;
+for ( float x = b.Mins.x; x < b.Maxs.x && inside is null; x += 32 ) for ( float y = b.Mins.y; y < b.Maxs.y && inside is null; y += 32 ) for ( float z = b.Maxs.z - 8; z > b.Mins.z && inside is null; z -= 16 )
+{ var p = water.WorldTransform.PointToWorld( new Vector3( x, y, z ) ); if ( vv.Volumes.Any( v => v.Liquid && IdTech3.ViewVolumes.Contains( v, p ) ) ) inside = p; }
+res.Add( $"inside {inside}" );
+if ( inside is { } at ) {
+  player.WorldPosition = at - Vector3.Up * 110; player.EyeAngles = new Angles( 10, 0, 0 );
+  await Task.Delay( 600 );
+  var fovs = new List<string>();
+  for ( int i = 0; i < 6; i++ ) { await Task.Delay( 400 ); fovs.Add( $"{scene.Camera.FieldOfView:0.00}" ); }
+  res.Add( $"cam {scene.Camera.WorldPosition} underwater {vv.Underwater} fogged {vv.Fogged} offset {vv.FovOffset:0.00} fovs {string.Join( ' ', fovs )}" );
+}
+return res;

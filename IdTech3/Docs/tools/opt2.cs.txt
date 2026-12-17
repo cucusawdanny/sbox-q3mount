@@ -1,0 +1,3 @@
+ConsoleSystem.SetValue( "q3_skill", "5" ); await Task.Delay( 700 );
+var a = IdTech3.Q3Settings.Skill; ConsoleSystem.SetValue( "q3_skill", "3" ); await Task.Delay( 700 );
+return $"set 5 -> {a}; back -> {IdTech3.Q3Settings.Skill}";

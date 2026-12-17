@@ -1,0 +1,6 @@
+var scene = Game.ActiveScene; var player = scene.GetAllComponents<PlayerController>().First(); var inv = player.GetComponent<BaseInventoryComponent>();
+var weapon = inv.Items.OfType<IdTech3.Q3PlayerWeapon>().First( w => w.ClassName == "weapon_lightning" ); inv.Switch( weapon, false ); await Task.Delay( 800 );
+player.EyeAngles = new Angles( 5, 0, 0 );
+var t0 = Time.Now; LineRenderer lr = null;
+while ( Time.Now - t0 < 7 ) { weapon.PrimaryAttack(); await Task.Delay( 40 ); lr ??= scene.GetAllComponents<LineRenderer>().FirstOrDefault(); }
+return new { found = lr is not null, width = lr?.Width.ToString(), color = lr?.Color.ToString(), tex = lr?.Texturing.ToString() };

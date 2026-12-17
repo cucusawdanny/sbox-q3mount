@@ -1,0 +1,9 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm12.bsp.scene" ) ); await Task.Delay( 2500 );
+var scene = Game.ActiveScene; var vv = scene.GetAllComponents<IdTech3.ViewVolumes>().First(); var player = scene.GetAllComponents<PlayerController>().First();
+var r = new List<string>(); int under = 0; float minA = 999, maxA = 0, minU = 999, maxU = 0;
+for ( int i = 0; i < 70; i++ ) { player.WorldPosition = new Vector3( 220, -1320, -480 ); player.Body.Velocity = Vector3.Zero; await Task.Delay( 50 );
+  if ( vv.Underwater ) under++; var m = scene.Camera.CustomProjectionMatrix; if ( m is { } mm ) { float a = 2*MathF.Atan( 1/mm.M11 )*180/MathF.PI, u = 2*MathF.Atan( 1/mm.M22 )*180/MathF.PI; minA = MathF.Min( minA, a ); maxA = MathF.Max( maxA, a ); minU = MathF.Min( minU, u ); maxU = MathF.Max( maxU, u ); } }
+r.Add( $"underwater {under}/70 across {minA:0.00}..{maxA:0.00} up {minU:0.00}..{maxU:0.00} fov {scene.Camera.FieldOfView:0.00}" );
+for ( int i = 0; i < 40; i++ ) { player.WorldPosition = new Vector3( 220, -1320, 300 ); player.Body.Velocity = Vector3.Zero; await Task.Delay( 50 ); }
+r.Add( $"after leaving: underwater {vv.Underwater} custom {scene.Camera.CustomProjectionMatrix is not null}" );
+return r;

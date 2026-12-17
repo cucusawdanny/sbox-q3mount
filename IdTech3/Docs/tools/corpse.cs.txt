@@ -1,0 +1,8 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3500 );
+var scene = Game.ActiveScene; var sp = scene.GetAllComponents<SpawnPoint>().First().WorldPosition; var r = new List<string>();
+foreach ( var b0 in scene.GetAllComponents<IdTech3.Bot>().ToList() ) b0.GameObject.Destroy();
+var go = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( sp + Vector3.Forward * 300 ) ); var bot = go.GetComponent<IdTech3.Bot>(); bot.Roam = false;
+await Task.Delay( 1500 ); var z0 = bot.WorldPosition.z;
+go.GetComponent<Component.IDamageable>().OnDamage( new DamageInfo( 150, null, null ) );
+for ( int i = 0; i < 9; i++ ) { await Task.Delay( 1000 ); var c = scene.GetAllObjects( true ).FirstOrDefault( o => o.Name == "q3 corpse" ); r.Add( $"t={i + 1}s corpse {(c.IsValid() ? $"z {c.WorldPosition.z - z0:0.0}" : "none")}" ); }
+return r;

@@ -1,0 +1,5 @@
+var r = new List<string>();
+foreach ( var d in new[] { "baseq3", "missionpack" } ) { var g = IdTech3.GameData.Find( $"quake3/{d}" ); if ( g is null ) { r.Add( d + " null" ); continue; }
+ foreach ( var p in new[] { "lower", "upper", "head" } ) r.Add( $"{d} janet {p}: exists {g.Fs.Exists( $"models/players/janet/{p}.md3" )} owner {g.OwnerDir( $"models/players/janet/{p}.md3" )}" ); }
+foreach ( var n in new[] { "baseq3_janet", "missionpack_janet" } ) r.Add( $"{n}: {PrefabFile.Load( $"mount://quake3/entities/npcs/{n}.prefab" ) is not null}" );
+return r;

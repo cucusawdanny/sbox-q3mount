@@ -1,0 +1,5 @@
+var r = new List<string>();
+var pf = PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ); r.Add( $"prefab {pf is not null}" );
+var m = Model.Load( "mount://quake3/baseq3/icons/bots/sarge.vmdl" ); r.Add( $"icon model {m?.Name} bounds {m?.Bounds}" );
+var map = await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ); r.Add( $"map {map is not null}" );
+return r;

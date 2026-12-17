@@ -1,0 +1,5 @@
+var scene = Game.ActiveScene; var player = scene.GetAllComponents<PlayerController>().First(); var inv = player.GetComponent<BaseInventoryComponent>();
+foreach ( var w in IdTech3.Arsenal.All ) inv.Pickup( $"mount://quake3/entities/items/baseq3_{w.Class}.prefab" );
+foreach ( var w in inv.Items.OfType<IdTech3.Q3PlayerWeapon>() ) w.Rounds = 999;
+var weapon = inv.Items.OfType<IdTech3.Q3PlayerWeapon>().First( w => w.ClassName == "weapon_railgun" ); inv.Switch( weapon, false ); await Task.Delay( 1200 );
+player.EyeAngles = new Angles( 3, 0, 0 ); weapon.PrimaryAttack(); await Task.Delay( 5000 ); return "ok";

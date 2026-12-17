@@ -1,0 +1,8 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3500 );
+var scene = Game.ActiveScene; var player = scene.GetAllComponents<PlayerController>().First(); var inv = player.GetComponent<BaseInventoryComponent>();
+foreach ( var w in IdTech3.Arsenal.All ) inv.Pickup( $"mount://quake3/entities/items/baseq3_{w.Class}.prefab" );
+foreach ( var w in inv.Items.OfType<IdTech3.Q3PlayerWeapon>() ) w.Rounds = 999;
+player.ThirdPerson = false; player.WorldPosition = new Vector3( 440, 2096, 1 ); player.EyeAngles = new Angles( 0, 0, 0 ); await Task.Delay( 800 );
+var cls = "weapon_rocketlauncher";
+var weapon = inv.Items.OfType<IdTech3.Q3PlayerWeapon>().First( w => w.ClassName == cls ); inv.Switch( weapon, false ); await Task.Delay( 1200 );
+scene.TimeScale = 0.15f; weapon.PrimaryAttack(); await Task.Delay( 14000 ); scene.TimeScale = 1; return "x";

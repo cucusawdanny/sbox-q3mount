@@ -1,0 +1,6 @@
+var scene = Game.ActiveScene; var player = scene.GetAllComponents<PlayerController>().First();
+var m = player.GetComponent<IdTech3.Q3PlayerModel>();
+var cur = (BaseCombatWeapon)player.GetComponent<BaseInventoryComponent>().ActiveItem;
+var an = m?.GameObject.Children.FirstOrDefault( c => c.Name == "q3 body" )?.GetComponent<IdTech3.BotAnimator>();
+var rend = m?.GameObject.Children.FirstOrDefault( c => c.Name == "q3 body" )?.GetComponentInChildren<ModelRenderer>();
+return new { dressed = m?.Dressed, worldEnabled = cur?.WorldModel?.Enabled, held = an?.Held, bodyRenderer = rend?.Enabled, pos = player.WorldPosition, bodyPos = rend?.WorldPosition };

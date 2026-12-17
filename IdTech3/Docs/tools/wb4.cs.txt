@@ -1,0 +1,27 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm12.bsp.scene" ) );
+await Task.Delay( 2500 );
+var scene = Game.ActiveScene;
+var vv = scene.GetAllComponents<IdTech3.ViewVolumes>().First();
+var player = scene.GetAllComponents<PlayerController>().First();
+var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( new Vector3(0,0,2000) ) );
+var spot = scene.GetAllComponents<IdTech3.ItemSpot>().First();
+var g = new GameObject( true, "dbgcam" ); var cam = g.AddComponent<CameraComponent>(); cam.Priority = 1000; cam.FieldOfView = 70;
+var res = new List<string>{ g.Id.ToString() };
+async Task Stage( string name, Vector3 c )
+{
+  bot.WorldPosition = c + Vector3.Forward * 70; spot.WorldPosition = c + Vector3.Forward * 70 + Vector3.Left * 50 + Vector3.Up*15;
+  for ( int i=0;i<8;i++ ){ player.WorldPosition = c - Vector3.Forward*400; player.Body.Velocity = Vector3.Zero; await Task.Delay(30);}
+  var p = c - Vector3.Forward * 50 + Vector3.Up * 30;
+  cam.WorldPosition = p; cam.WorldRotation = Rotation.LookAt( c + Vector3.Forward*70 + Vector3.Up*20 - p );
+  await Task.Delay( 200 );
+  res.Add( $"{name} camUnderLiquid={vv.Volumes.Any( v => v.Liquid && IdTech3.ViewVolumes.Contains( v, p ) )} camFog={vv.Volumes.Any( v => !v.Liquid && IdTech3.ViewVolumes.Contains( v, p ) )} target={c}" );
+}
+var fogv = vv.Volumes.First( v => !v.Liquid );
+// find a point inside the fog volume by sampling the world
+Vector3? fp = null;
+for ( float x=-3000;x<3000&&fp is null;x+=64) for(float y=-3000;y<3000&&fp is null;y+=64) for(float z=-800;z<800&&fp is null;z+=32){ var p=new Vector3(x,y,z); if ( IdTech3.ViewVolumes.Contains( fogv, p ) ) fp=p; }
+res.Add( $"fogpoint {fp}" );
+await Stage( "water", new Vector3( 220, -1320, -480 ) );
+var tgt=new Vector3( 220, -1320, -480 ); _ = Task.Run( async()=>{ for(int i=0;i<600;i++){ await GameTask.MainThread(); bot.WorldPosition=tgt+Vector3.Forward*70; player.WorldPosition=tgt-Vector3.Forward*400; await Task.Delay(30);} } );
+await Task.Delay( 500 );
+return res;

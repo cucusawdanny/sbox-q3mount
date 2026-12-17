@@ -1,0 +1,16 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) );
+await Task.Delay( 2500 );
+var scene = Game.ActiveScene;
+var spots = scene.GetAllComponents<IdTech3.ItemSpot>().ToList();
+var res = new List<string>{ $"spots {spots.Count}" };
+var shown = new HashSet<string>();
+foreach ( var s in spots )
+{
+  var floor = scene.Trace.Ray( s.WorldPosition + Vector3.Up * 2, s.WorldPosition + Vector3.Down * 200 ).WithoutTags( "npc","player","trigger" ).Run();
+  if ( shown.Add( s.ClassName ) ) res.Add( $"{s.ClassName}: above floor {(floor.Hit ? s.WorldPosition.z - floor.HitPosition.z : -1):0.0} children {s.GameObject.Children.Count} renderers {s.GameObject.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).Count()}" );
+}
+var h = spots.First( s => s.ClassName == "weapon_rocketlauncher" );
+var cam = new GameObject( true, "dbgcam" ).AddComponent<CameraComponent>(); cam.Priority = 1000; cam.FieldOfView = 60;
+cam.WorldPosition = h.WorldPosition + Vector3.Right * 70 + Vector3.Up * 10; cam.WorldRotation = Rotation.LookAt( h.WorldPosition + Vector3.Up * 4 - cam.WorldPosition );
+res.Add( cam.GameObject.Id.ToString() );
+return res;

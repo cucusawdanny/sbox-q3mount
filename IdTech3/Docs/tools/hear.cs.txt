@@ -1,0 +1,21 @@
+// A bot turns to gunfire behind it; one far away does not.
+var scene = Game.ActiveScene;
+scene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm17.bsp.scene" ) );
+PlayerController pc = null; for ( var i = 0; i < 100 && pc is null; i++ ) { await Task.Delay( 200 ); pc = scene.GetAllComponents<PlayerController>().FirstOrDefault(); }
+await Task.Delay( 1500 );
+var spawn = scene.GetAllComponents<SpawnPoint>().First().WorldPosition;
+IdTech3.Bot Make( Vector3 at ) { var b = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( at ) ).GetComponent<IdTech3.Bot>(); b.Roam = false; return b; }
+var shooter = Make( spawn ); shooter.Aggressive = false;
+var listener = Make( spawn + Vector3.Forward * 80 ); listener.Aggressive = false;
+await Task.Delay( 1500 );
+listener.WorldRotation = Rotation.LookAt( (listener.WorldPosition - shooter.WorldPosition).WithZ( 0 ).Normal );
+listener.Aggressive = true;
+listener.Hear( shooter.GameObject );
+var toward = (shooter.WorldPosition - listener.WorldPosition).WithZ( 0 ).Normal;
+var r = new List<string> { $"near: facing {listener.WorldRotation.Forward.Dot( toward ):0.00} noise {listener.Noise is not null}" };
+var far = Make( spawn ); far.Aggressive = false;
+await Task.Delay( 800 );
+far.WorldPosition = shooter.WorldPosition + Vector3.Up * 4000; far.Aggressive = true;
+far.Hear( shooter.GameObject );
+r.Add( $"4000 away: noise {far.Noise is not null}" );
+return r;

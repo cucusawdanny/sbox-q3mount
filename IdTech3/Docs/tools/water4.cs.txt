@@ -1,0 +1,5 @@
+var scene = Game.ActiveScene; var vv = scene.GetAllComponents<IdTech3.ViewVolumes>().First();
+var player = scene.GetAllComponents<PlayerController>().First();
+var f = new List<string>(); int under = 0, n = 0;
+for ( int i = 0; i < 60; i++ ) { player.WorldPosition = new Vector3( 220, -1320, -480 ); player.Body.Velocity = Vector3.Zero; await Task.Delay( 50 ); n++; if ( vv.Underwater ) under++; if ( i % 6 == 0 ) f.Add( $"{scene.Camera.FieldOfView:0.00}" ); }
+return new { underOfSamples = $"{under}/{n}", fovs = string.Join( ' ', f ), cam = scene.Camera.WorldPosition, fogged = vv.Fogged };

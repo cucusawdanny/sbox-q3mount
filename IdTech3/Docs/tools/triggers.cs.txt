@@ -1,0 +1,24 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm17.bsp.scene" ) ); await Task.Delay( 3500 );
+var scene = Game.ActiveScene; foreach ( var p in scene.GetAllComponents<PlayerController>().ToArray() ) p.GameObject.Enabled = false;
+var res = new List<string>(); var sp = scene.GetAllComponents<SpawnPoint>().First().WorldPosition;
+var B = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+Func<IdTech3.Bot> mk = () => { var b = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( sp ) ).GetComponent<IdTech3.Bot>(); b.Roam = false; b.Aggressive = false; return b; };
+// 1. pit: trigger_multiple + speaker + hurt
+var bot = mk(); await Task.Delay( 400 );
+var hurt = scene.GetAllComponents<TriggerHurt>().First(); var hb = hurt.GetComponent<Collider>().GetWorldBounds();
+var relays = scene.GetAllComponents<IdTech3.TriggerRelay>().ToList();
+bot.WorldPosition = new Vector3( hb.Center.x, hb.Center.y, hb.Maxs.z + 700 );
+var t0 = Time.Now; while ( bot.Alive && Time.Now - t0 < 8 ) await Task.Delay( 50 );
+var fired = relays.Count( r => (float)(TimeSince)typeof( IdTech3.TriggerRelay ).GetField( "_last", B ).GetValue( r ) < 8f );
+res.Add( $"pit: died {!bot.Alive} health {bot.Health:0} trigger_multiple fired by bot: {fired} of {relays.Count}" );
+// 2. teleporter
+var tp = scene.GetAllComponents<IdTech3.Teleporter>().First(); var tb = tp.GetComponent<Collider>().GetWorldBounds();
+var b2 = mk(); await Task.Delay( 400 ); b2.WorldPosition = tb.Center;
+await Task.Delay( 800 );
+res.Add( $"teleporter: bot at {b2.WorldPosition} destination {tp.Destination} (distance {(b2.WorldPosition - tp.Destination).Length:0})" );
+// 3. jump pad
+var jp = scene.GetAllComponents<IdTech3.JumpPad>().First(); var jb = jp.GetComponent<Collider>().GetWorldBounds();
+var b3 = mk(); await Task.Delay( 400 ); var start = new Vector3( jb.Center.x, jb.Center.y, jb.Mins.z + 2 ); b3.WorldPosition = start;
+float maxZ = start.z; for ( int i = 0; i < 80; i++ ) { await Task.Delay( 50 ); maxZ = MathF.Max( maxZ, b3.WorldPosition.z ); }
+res.Add( $"jump pad: from {start} rose to {maxZ:0}, now {b3.WorldPosition}, target {jp.Target} alive {b3.Alive}" );
+return res;
