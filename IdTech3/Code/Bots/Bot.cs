@@ -491,7 +491,8 @@ public sealed partial class Bot : Component, Component.IDamageable
 	void Turn( Vector3 direction )
 	{
 		_viewFactor ??= Math.Clamp( Trait( "CHARACTERISTIC_VIEW_FACTOR", 0.75f ), 0.01f, 1 );
-		_viewMax ??= Math.Max( 240, Math.Clamp( Trait( "CHARACTERISTIC_VIEW_MAXCHANGE", 180 ), 1, 1800 ) );
+		// VIEW_MAXCHANGE is degrees a second, as the character file gives it for its skill
+		_viewMax ??= Math.Clamp( Trait( "CHARACTERISTIC_VIEW_MAXCHANGE", 180 ), 1, 1800 );
 		float yaw = WorldRotation.Yaw();
 		float diff = MathX.DeltaDegrees( yaw, Rotation.LookAt( direction ).Yaw() );
 		float move = diff * (1 - MathF.Pow( 1 - _viewFactor.Value, Time.Delta / 0.1f ));
@@ -537,6 +538,9 @@ public sealed partial class Bot : Component, Component.IDamageable
 		if ( Roam || Aggressive ) Dodge( aim );
 		if ( !_reacted || !_nextShot ) return;
 		if ( _weapon.Speed == 0 && (target - eye).Length > _weapon.Range + 16 ) return;
+		float facing = WorldRotation.Yaw();
+		float wanted = Rotation.LookAt( aim ).Yaw();
+		if ( MathF.Abs( MathX.DeltaDegrees( facing, wanted ) ) > 25 ) { _nextShot = 0.05f; return; }
 		if ( _weapon.AmmoInventory is { } slot )
 		{
 			if ( _ammo.GetValueOrDefault( slot ) <= 0 )
@@ -548,8 +552,12 @@ public sealed partial class Bot : Component, Component.IDamageable
 		}
 		_nextShot = _weapon.Interval / (Powered( "item_haste" ) ? 1.3f : 1);
 
+		// as the game's bots: the shot goes where the bot is looking, not where it wants to look, and only once the
+		// target is inside its weapon's field of view; the turn lag (VIEW_FACTOR, VIEW_MAXCHANGE) is what makes weak bots
+		// miss what moves
+		var looking = Rotation.From( Rotation.LookAt( aim ).Pitch(), facing, 0 ).Forward;
 		float error = (1 - Accuracy) * 0.08f;
-		aim = (aim + Vector3.Random * error).Normal;
+		aim = (looking + Vector3.Random * error).Normal;
 		Fire( eye, aim );
 	}
 
@@ -898,6 +906,26 @@ public sealed partial class Bot : Component, Component.IDamageable
 		return null;
 	}
 
+	// In the game another player's body is drawn between the server's snapshots, so a staircase reads as a slope.
+	// Here the drawn body follows the origin's height closely while walking (never more than MAX_STEP_CHANGE, 32, behind),
+	// and exactly in the air, on movers and when teleported.
+	const float MaxStepChange = 32, StepFollow = 0.06f;
+	float? _drawnZ;
+	GameObject _visual;
+
+	protected override void OnUpdate() => EaseSteps();
+
+	void EaseSteps()
+	{
+		if ( !_visual.IsValid() ) _visual = GameObject.Children.FirstOrDefault( c => c.Name == "Model" );
+		if ( !_visual.IsValid() ) return;
+		float z = WorldPosition.z;
+		bool walking = !_dead && _steps is not null && _step < _steps.Count && _steps[_step].Travel is AasTravel.Walk or AasTravel.Crouch;
+		if ( !walking || _drawnZ is not { } drawn || MathF.Abs( z - drawn ) > MaxStepChange ) _drawnZ = z;
+		else _drawnZ = drawn + (z - drawn) * (1 - MathF.Exp( -Time.Delta / StepFollow ));
+		_visual.LocalPosition = Vector3.Up * (OriginHeight + _drawnZ.Value - z);
+	}
+
 	/// <summary>Walk the route for this long, spilling into the following steps.</summary>
 	void Move( float delta )
 	{
@@ -922,6 +950,8 @@ public sealed partial class Bot : Component, Component.IDamageable
 			{
 				AasTravel.Teleport => 0,
 				_ when airborne => MathF.Max( 0.3f, step.Time / 100f ),
+				// a player runs 320 over the ground: climbing stairs does not slow it (the route's slanted line did: 248)
+				AasTravel.Walk or AasTravel.Crouch => MathF.Max( span.WithZ( 0 ).Length, MathF.Abs( span.z ) * 0.5f ) / Speed,
 				_ => span.Length / Speed
 			};
 

@@ -147,16 +147,23 @@ public sealed partial class Bot
 			_turnAway = Sandbox.Game.Random.Float( 0.3f, 1.3f );
 		}
 
-		var side = Vector3.Cross( aim.WithZ( 0 ).Normal, Vector3.Up ) * _side;
-		var step = side * Speed * (0.4f + skill * 0.5f) * Time.Delta;
-		var chest = Origin;
-		var wall = Scene.Trace.Ray( chest, chest + side * 32 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile" ).Run();
-		var next = WorldPosition + step;
-		var floor = Scene.Trace.Ray( next + side * 16 + Vector3.Up * 24, next + side * 16 - Vector3.Up * 32 )
-			.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile", "npc" ).Run();
-		if ( wall.Hit || !floor.Hit || floor.StartedSolid )
+		// one way blocked by a wall or an edge: strafe the other way at once (it stood still, flipping, on narrow ledges)
+		Vector3 next = default, side = default;
+		SceneTraceResult floor = default;
+		bool open = false;
+		for ( int tries = 0; tries < 2 && !open; tries++ )
 		{
-			_side = -_side;
+			if ( tries > 0 ) _side = -_side;
+			side = Vector3.Cross( aim.WithZ( 0 ).Normal, Vector3.Up ) * _side;
+			var chest = Origin;
+			var wall = Scene.Trace.Ray( chest, chest + side * 32 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile" ).Run();
+			next = WorldPosition + side * Speed * (0.4f + skill * 0.5f) * Time.Delta;
+			floor = Scene.Trace.Ray( next + side * 16 + Vector3.Up * 24, next + side * 16 - Vector3.Up * 32 )
+				.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile", "npc" ).Run();
+			open = !wall.Hit && floor.Hit && !floor.StartedSolid;
+		}
+		if ( !open )
+		{
 			Velocity = Vector3.Zero;
 			return;
 		}

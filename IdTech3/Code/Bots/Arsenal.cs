@@ -163,10 +163,10 @@ public static class Arsenal
 				case "weapon_lightning":
 				{
 					// lightningBolt: two untinted layers of lightning3, each scrolling and flickering at its own rate
-					var a = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, Color.White, 8, 0.06f, 32 ).GetComponent<Q3Effect>();
+					var a = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, new Color( 0.9f, 1.1f, 1.8f ), 5, 0.06f, 64 ).GetComponent<Q3Effect>();
 					a.Scroll = -5;
 					a.Flicker = new Vector3( 1, 0.5f, 7.1f );
-					var b = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, Color.White, 8, 0.06f, 48 ).GetComponent<Q3Effect>();
+					var b = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, new Color( 0.9f, 1.1f, 1.8f ), 5, 0.06f, 96 ).GetComponent<Q3Effect>();
 					b.Scroll = 7.2f;
 					b.Flicker = new Vector3( 1, 0.8f, 8.1f );
 				}
