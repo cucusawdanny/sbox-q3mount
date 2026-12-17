@@ -37,6 +37,9 @@ public sealed class ItemSpot : Component
 
 	public bool Available => !_taken;
 
+	/// <summary>Seconds until it is back, 0 when it is there.</summary>
+	public float SecondsLeft => _taken ? MathF.Max( 0, _back.Relative ) : 0;
+
 	/// <summary>Quake III's respawn times in seconds.</summary>
 	float RespawnTime => ClassName switch
 	{

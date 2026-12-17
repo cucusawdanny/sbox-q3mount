@@ -606,6 +606,8 @@ public sealed partial class Bot : Component, Component.IDamageable
 		_planner ??= CreatePlanner();
 
 		Settle();
+		// standing at a big item that is about to come back: wait for it
+		if ( _planner is { } held && _goal >= 0 && held.WaitingAt( _goal, Origin ) ) return;
 		if ( _planner?.Choose( Origin, Time.Now ) is not { } choice ) return;
 		(_goal, _steps) = choice;
 		_step = 0;
@@ -730,7 +732,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 
 		var spots = Scene.GetAllComponents<ItemSpot>().ToArray();
 		var goals = spots.Select( s => new BotGoal( s.ClassName, s.WorldPosition ) ).ToList();
-		return new BotPlanner( _router, goals, weights, Holding, i => spots[i].Available ) { Tricks = () => CanRocketJump };
+		return new BotPlanner( _router, goals, weights, Holding, i => spots[i].Available ) { Eta = i => spots[i].IsValid() ? spots[i].SecondsLeft : 0, Tricks = () => CanRocketJump };
 	}
 
 	TimeSince _blocked;

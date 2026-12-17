@@ -47,6 +47,13 @@ public sealed class BotPlanner
 	public float Appeal( string className ) =>
 		_weights.Weights.TryGetValue( className, out var w ) ? w.Evaluate( Have ) : 0;
 
+	/// <summary>Seconds until a goal's item is back (0 when there). Lets a bot wait at a big item.</summary>
+	public Func<int, float> Eta { get; set; }
+
+	/// <summary>Items worth waiting for: mega health, body armour, powerups.</summary>
+	static bool Worth( string name ) =>
+		name is "item_health_mega" or "item_armor_body" or "item_quad" or "item_haste" or "item_regen" or "item_invis" or "item_flight";
+
 	/// <summary>Whether the bot can rocket jump right now.</summary>
 	public Func<bool> Tricks { get; set; }
 
@@ -55,7 +62,7 @@ public sealed class BotPlanner
 	{
 		// rank by straight-line distance first, then route only to the best few
 		var ranked = Enumerable.Range( 0, _goals.Count )
-			.Where( i => _skipUntil.GetValueOrDefault( i ) <= now && _available( i ) && (_goals[i].Position - origin).Length > 48 )
+			.Where( i => _skipUntil.GetValueOrDefault( i ) <= now && (_available( i ) || Soon( i )) && (_goals[i].Position - origin).Length > 48 )
 			.Select( i => (Index: i, Appeal: Appeal( _goals[i].ClassName )) )
 			.Where( c => c.Appeal > 0 )
 			.OrderByDescending( c => c.Appeal / (1 + (_goals[c.Index].Position - origin).Length / (320 * HalfAppeal)) )
@@ -68,13 +75,22 @@ public sealed class BotPlanner
 			if ( _router.Route( origin, _goals[index].Position, Tricks?.Invoke() == true ) is not { } path ) continue;
 			var (steps, seconds) = path;
 
-			float score = appeal / (1 + seconds / HalfAppeal);
+			// an item that is not back yet: only worth the trip if it returns about when the bot gets there
+			float wait = _available( index ) ? 0 : Eta( index ) - seconds;
+			if ( wait > 8 ) continue;
+			float score = appeal / (1 + (seconds + MathF.Max( 0, wait )) / HalfAppeal);
 			if ( score <= bestScore ) continue;
 			bestScore = score;
 			best = (index, steps);
 		}
 		return best;
 	}
+
+	/// <summary>The bot is at a big item that returns within seconds.</summary>
+	public bool WaitingAt( int goal, Vector3 origin ) =>
+		Eta is not null && goal < _goals.Count && Worth( _goals[goal].ClassName ) && !_available( goal ) && Eta( goal ) < 12 && (_goals[goal].Position - origin).Length < 64;
+
+	bool Soon( int goal ) => Eta is not null && Worth( _goals[goal].ClassName ) && Eta( goal ) < 25;
 
 	/// <summary>Leave a spot alone for a while, e.g. one the bot failed to reach.</summary>
 	public void Skip( int goal, float until ) => _skipUntil[goal] = until;
