@@ -73,7 +73,10 @@ public sealed class Q3PlayerModel : Component, Component.IDamageable.IEvents
 		// the body faces where the player looks, and is not drawn from inside its own head
 		_body.WorldRotation = Rotation.FromYaw( player.EyeAngles.yaw );
 		if ( _renderer.IsValid() )
-			_renderer.Enabled = player.IsProxy || player.ThirdPerson || (Scene.Camera.WorldPosition - player.EyePosition).Length > 24;
+		{
+			if ( _dead && HealthNow() > 0 ) _dead = false;
+			_renderer.Enabled = !_dead && (player.IsProxy || player.ThirdPerson || (Scene.Camera.WorldPosition - player.EyePosition).Length > 24);
+		}
 
 		var animator = _body.GetComponent<BotAnimator>();
 		if ( GetComponent<BaseInventoryComponent>()?.ActiveItem is Q3PlayerWeapon weapon )
@@ -117,6 +120,16 @@ public sealed class Q3PlayerModel : Component, Component.IDamageable.IEvents
 
 	const float GibHealth = -40;
 
+	bool _dead;
+
+	/// <summary>The sandbox player's Health, wherever it lives on the object.</summary>
+	float HealthNow()
+	{
+		foreach ( var c in GameObject.Components.GetAll( FindMode.EverythingInSelf ) )
+			if ( Sandbox.Game.TypeLibrary.GetType( c.GetType() )?.GetProperty( "Health" ) is { } p && p.GetValue( c ) is float h ) return h;
+		return 100;
+	}
+
 	/// <summary>
 	/// The player is dying: the character falls with its own death animation and stays for a while, or, when the
 	/// blow took them below -40, bursts into gibs. The framework's own ragdoll is not made.
@@ -126,9 +139,8 @@ public sealed class Q3PlayerModel : Component, Component.IDamageable.IEvents
 		if ( e.Victim != GameObject || !Dressed || _body.GetComponent<BotAnimator>() is not { } animator ) return;
 		e.CreateRagdoll = false;
 
-		float health = 0;
-		foreach ( var c in GameObject.Components.GetAll() )
-			if ( Sandbox.Game.TypeLibrary.GetType( c.GetType() )?.GetProperty( "Health" ) is { } p && p.GetValue( c ) is float h ) { health = h; break; }
+		float health = HealthNow();
+		_dead = true;
 
 		var at = _body.WorldPosition;
 		if ( health <= GibHealth )
