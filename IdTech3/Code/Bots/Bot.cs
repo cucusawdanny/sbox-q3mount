@@ -759,6 +759,9 @@ public sealed partial class Bot : Component, Component.IDamageable
 		return _blocked < 3;
 	}
 
+	/// <summary>How many times a bot stopped waiting for or riding a platform (for tests).</summary>
+	public static int GaveUp;
+
 	Bobbing _ride;
 	Vector3 _rideAt;
 	object _rideRoute;
@@ -780,10 +783,13 @@ public sealed partial class Bot : Component, Component.IDamageable
 
 		if ( _ride is null )
 		{
-			if ( _riding > 15 ) return false;
+			if ( _riding > 15 ) { GaveUp++; return false; }
 			foreach ( var platform in Scene.GetAllComponents<Bobbing>() )
 			{
-				if ( Deck( platform, _from, 128 ) is not { } deck ) continue;
+				// a lift: only the one that also goes to where this step ends
+				var shape = platform.GetComponent<Collider>();
+				if ( MathF.Abs( platform.Axis.Normal.z ) > 0.7f && shape is not null && (shape.GetWorldBounds().ClosestPoint( step.To ) - step.To).WithZ( 0 ).Length > 224 ) continue;
+				if ( Deck( platform, _from, 200 ) is not { } deck ) continue;
 				_ride = platform;
 				_rideAt = deck - platform.WorldPosition;
 				_riding = 0;
@@ -792,7 +798,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 			if ( _ride is null ) return true;
 		}
 
-		if ( !_ride.IsValid() || _riding > 20 ) return false;
+		if ( !_ride.IsValid() || _riding > 20 ) { GaveUp++; return false; }
 		Origin = _ride.WorldPosition + _rideAt + Vector3.Up * OriginHeight;
 		// stepping off is a jump, which carries further than stepping on
 		if ( Deck( _ride, step.To, 224 ) is null ) return true;
