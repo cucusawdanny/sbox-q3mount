@@ -365,7 +365,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	void Respawn()
 	{
 		// the body was hidden when the corpse took its place, or when it burst
-		_gibbed = false; _hopZ = 0; _hopSpeed = 0;
+		_gibbed = false; _hopZ = 0; _hopSpeed = 0; _fallSpeed = 0;
 		ShowBody( true );
 		var spawns = Scene.GetAllComponents<SpawnPoint>().ToArray();
 		if ( spawns.Length > 0 ) WorldPosition = Sandbox.Game.Random.FromArray( spawns ).WorldPosition;
@@ -576,6 +576,13 @@ public sealed partial class Bot : Component, Component.IDamageable
 		float facing = WorldRotation.Yaw();
 		float wanted = Rotation.LookAt( aim ).Yaw();
 		if ( MathF.Abs( MathX.DeltaDegrees( facing, wanted ) ) > 25 ) { _nextShot = 0.05f; return; }
+		// as BotCheckAttack: a splash weapon is not fired when what it would hit is inside its own blast radius
+		if ( _weapon.SplashRadius > 0 && Scene.Trace.Ray( eye, eye + aim * _weapon.SplashRadius ).IgnoreGameObjectHierarchy( GameObject )
+			.WithoutTags( "trigger", "missile" ).Run() is { Hit: true } )
+		{
+			_nextShot = 0.1f;
+			return;
+		}
 		if ( _weapon.AmmoInventory is { } slot )
 		{
 			if ( _ammo.GetValueOrDefault( slot ) <= 0 )
@@ -916,7 +923,10 @@ public sealed partial class Bot : Component, Component.IDamageable
 	bool InHurtVolume( Vector3 at )
 	{
 		_hurt ??= Scene.GetAllComponents<TriggerHurt>().Where( h => h.Damage >= 50 && h.GetComponent<Collider>().IsValid() )
-			.Select( h => h.GetComponent<Collider>().GetWorldBounds() ).ToArray();
+			.Select( h => h.GetComponent<Collider>().GetWorldBounds() )
+			// and lava or slime: the game's bots never travel through them (TFL_DEFAULT), so an item in there is no goal
+			.Concat( Scene.GetAllComponents<Liquid>().Where( l => l.Type != LiquidType.Water && l.GetComponent<Collider>().IsValid() )
+				.Select( l => l.GetComponent<Collider>().GetWorldBounds().Grow( 8 ) ) ).ToArray();
 		foreach ( var b in _hurt ) if ( b.Contains( at ) ) return true;
 		return false;
 	}
@@ -926,6 +936,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		var map = Scene.GetAllComponents<BotMap>().FirstOrDefault();
 		var game = GameData.Find( Game );
 		if ( (_router = map?.Router()) is null || game is null ) return null;
+		if ( _router is AasRouter aas && aas.Avoid is null ) aas.Avoid = InHurtVolume;
 
 		var character = BotFileReader.Load( game.Fs.ReadText, Script );
 		if ( character is null || !character.Constants.TryGetValue( "CHARACTERISTIC_ITEMWEIGHTS", out var key ) ) return null;

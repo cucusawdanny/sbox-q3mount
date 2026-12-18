@@ -17,6 +17,9 @@ public interface IBotRouter
 /// <summary>Routes over the area links of the map's .aas file.</summary>
 public sealed class AasRouter( AasFile aas ) : IBotRouter
 {
+	/// <summary>Places no link may land in (lava, slime, deadly hurt volumes), set by the bots of the scene.</summary>
+	public Func<Vector3, bool> Avoid { get; set; }
+
 	public (List<BotStep> Steps, float Seconds)? Route( Vector3 from, Vector3 to, bool tricks = false )
 	{
 		// an item hanging in the air (q3dm17's shards over the void) has no area of its own: the game's bots take it
@@ -31,8 +34,8 @@ public sealed class AasRouter( AasFile aas ) : IBotRouter
 		from = StandingPoint( from );
 		if ( Entry( from ) is not { } start ) return null;
 		to = StandingPoint( to );
-		var route = AasRoute.Find( aas, start, to );
-		if ( route is null && tricks ) route = AasRoute.Find( aas, start, to, t => t == AasTravel.RocketJump || AasRoute.Basic( t ) );
+		var route = AasRoute.Find( aas, start, to, null, Avoid );
+		if ( route is null && tricks ) route = AasRoute.Find( aas, start, to, t => t == AasTravel.RocketJump || AasRoute.Basic( t ), Avoid );
 		if ( route is null ) return null;
 
 		var steps = new List<BotStep>();

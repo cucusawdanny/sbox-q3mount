@@ -45,14 +45,16 @@ public sealed partial class Bot
 		var feet = WorldPosition;
 		// a bot on the ground follows it down a step or a slope (STEPSIZE 18) rather than falling off each stair
 		float below = _fallSpeed >= -1 ? 18 : 8;
-		if ( _launched && Ground( feet + Vector3.Up * 8, feet + Vector3.Down * below ) is { Hit: true, StartedSolid: false } floor )
+		// the ray starts a step above the feet: a bot left a few units inside the floor by a route step is lifted back
+		// onto it (from 8 above, the ray began inside the floor, found nothing and the bot fell through the map)
+		if ( _launched && Ground( feet + Vector3.Up * 18, feet + Vector3.Down * below ) is { Hit: true, StartedSolid: false } floor )
 		{
 			var platform = floor.GameObject?.Components.GetInAncestorsOrSelf<Bobbing>();
 			if ( platform is not null && platform != _deck ) { _deck = platform; _deckAt = WorldPosition - platform.WorldPosition; }
 			else if ( platform is null ) _deck = null;
 			_drift = Vector3.Zero;
 			if ( _fallSpeed < -1 ) Land();
-			else if ( floor.EndPosition.z < feet.z - 0.5f ) WorldPosition = WorldPosition.WithZ( floor.EndPosition.z );
+			else if ( MathF.Abs( floor.EndPosition.z - feet.z ) > 0.5f ) WorldPosition = WorldPosition.WithZ( floor.EndPosition.z );
 			_fallSpeed = 0;
 			return false;
 		}
@@ -60,7 +62,7 @@ public sealed partial class Bot
 		bool wet = InLiquid();
 		_fallSpeed = wet ? MathF.Max( _fallSpeed - Gravity * 0.2f * Time.Delta, -120 ) : _fallSpeed - Gravity * Time.Delta;
 		var to = feet + (Vector3.Up * _fallSpeed + _drift) * Time.Delta;
-		if ( Ground( feet + Vector3.Up * 8, to ) is { Hit: true, StartedSolid: false } hit )
+		if ( Ground( feet + Vector3.Up * 18, to ) is { Hit: true, StartedSolid: false } hit )
 		{
 			WorldPosition = hit.EndPosition;
 			_drift = Vector3.Zero;

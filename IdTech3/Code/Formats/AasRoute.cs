@@ -14,7 +14,7 @@ public static class AasRoute
 	/// The links to follow from <paramref name="from"/> to <paramref name="to"/> (player origins, map units).
 	/// Empty when both are in one area, null when there is no route.
 	/// </summary>
-	public static List<AasReach> Find( AasFile aas, Vector3 from, Vector3 to, Func<AasTravel, bool> allowed = null )
+	public static List<AasReach> Find( AasFile aas, Vector3 from, Vector3 to, Func<AasTravel, bool> allowed = null, Func<Vector3, bool> avoid = null )
 	{
 		allowed ??= Basic;
 		int start = aas.AreaAt( from ), goal = aas.AreaAt( to );
@@ -39,6 +39,8 @@ public static class AasRoute
 				if ( r.ToArea <= 0 || r.ToArea >= aas.Areas.Length || !allowed( r.Travel ) ) continue;
 				// as TFL_DEFAULT: lava (AREACONTENTS_LAVA 2) and slime (4) areas are never travelled through
 				if ( r.ToArea != goal && (aas.Areas[r.ToArea].Contents & 6) != 0 ) continue;
+				// and any link landing in a volume the map marks as lava, slime or a deadly hurt
+				if ( avoid is not null && avoid( r.End ) ) continue;
 
 				float next = queued + (r.Start - at[area]).Length * CostPerUnit + r.Time;
 				if ( cost.TryGetValue( r.ToArea, out float best ) && best <= next ) continue;

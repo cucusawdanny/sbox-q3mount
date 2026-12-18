@@ -138,7 +138,9 @@ public sealed class Liquid : Component, Component.ITriggerListener
 	protected override void OnFixedUpdate()
 	{
 		_inside.RemoveWhere( x => !x.IsValid() );
-		_bots.RemoveWhere( x => !x.IsValid() );
+		// a bot that died or respawned in here never sent a trigger exit: it kept burning wherever it came back
+		var box = GetComponent<Collider>()?.GetWorldBounds();
+		_bots.RemoveWhere( x => !x.IsValid() || !x.Alive || (box is { } b && !b.Grow( 16 ).Contains( x.WorldPosition + Vector3.Up * 4 )) );
 		bool hurt = _damage > 1f;
 		if ( hurt ) _damage = 0;
 
