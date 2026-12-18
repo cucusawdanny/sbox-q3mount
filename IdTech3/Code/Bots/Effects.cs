@@ -374,7 +374,8 @@ public static class Effects
 		Light( feet + Vector3.Up * 32, new Color( 1f, 0.6f, 0.55f ) * 2, 160, 0.4f );
 		var model = Model.Load( data.ResourcePath( "models/misc/telep.md3", ".vmdl" ) );
 		if ( model is null || model.IsError || Picture( data, "gfx/misc/teleportEffect2" ) is not { } picture ) return;
-		_teleport ??= data.GetModelMaterial( "teleportEffect" ) ?? AddedMaterial( "teleport", picture );
+		// (the converted teleportEffect shader drew nothing: rgbGen entity has no colour here)
+		_teleport ??= AddedMaterial( "teleport", picture );
 		var renderer = go.AddComponent<ModelRenderer>();
 		renderer.Model = model;
 		renderer.MaterialOverride = _teleport;
@@ -410,7 +411,7 @@ public static class Effects
 			"weapon_bfg" => ("models/weaphits/bfgboom/bfgboom_", 128f, new Color( 0.3f, 1, 0.3f )),
 			_ => (null, 24f, new Color( 0.3f, 0.3f, 1 ))
 		};
-		Light( at, colour * 3, size * 2.5f, 0.3f );
+		Light( at, colour * 6, size * 2.5f, 0.3f );
 		if ( weapon.Class is "weapon_rocketlauncher" or "weapon_grenadelauncher" )
 		{
 			for ( int i = 0; i < 5; i++ )
