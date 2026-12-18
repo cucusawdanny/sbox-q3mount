@@ -37,6 +37,8 @@ public static class AasRoute
 				if ( i < 0 || i >= aas.Reachability.Length ) continue;
 				var r = aas.Reachability[i];
 				if ( r.ToArea <= 0 || r.ToArea >= aas.Areas.Length || !allowed( r.Travel ) ) continue;
+				// as TFL_DEFAULT: lava (AREACONTENTS_LAVA 2) and slime (4) areas are never travelled through
+				if ( r.ToArea != goal && (aas.Areas[r.ToArea].Contents & 6) != 0 ) continue;
 
 				float next = queued + (r.Start - at[area]).Length * CostPerUnit + r.Time;
 				if ( cost.TryGetValue( r.ToArea, out float best ) && best <= next ) continue;

@@ -92,6 +92,37 @@ public sealed class Liquid : Component, Component.ITriggerListener
 	readonly HashSet<Bot> _bots = [];
 	TimeSince _damage;
 
+	/// <summary>Per body with its head under: when its air runs out, the next damage time and amount.</summary>
+	readonly Dictionary<GameObject, (float AirOut, float Next, int Damage)> _under = new();
+
+	/// <summary>
+	/// As P_WorldEffects: a head under the surface has 12 seconds of air, then takes 2 damage a second, 2 more each
+	/// time, up to 15. Coming up for air starts the count again.
+	/// </summary>
+	void Drown()
+	{
+		var box = GetComponent<Collider>()?.GetWorldBounds();
+		if ( box is not { } bounds ) return;
+		var bodies = new List<(GameObject Go, Vector3 Head, IEnumerable<IDamageable> Hurt)>();
+		foreach ( var bot in _bots ) if ( bot.Alive ) bodies.Add( (bot.GameObject, bot.WorldPosition + Vector3.Up * 50, new IDamageable[] { bot }) );
+		foreach ( var pc in _inside )
+			if ( !pc.IsProxy ) bodies.Add( (pc.GameObject, pc.EyePosition, pc.GameObject.Components.GetAll<IDamageable>( FindMode.EverythingInSelfAndAncestors )) );
+		var seen = new HashSet<GameObject>();
+		foreach ( var (go, head, hurt) in bodies )
+		{
+			if ( !bounds.Contains( head ) ) continue;
+			seen.Add( go );
+			if ( !_under.TryGetValue( go, out var state ) ) state = (Time.Now + 12, Time.Now + 12, 2);
+			if ( Time.Now >= state.Next )
+			{
+				foreach ( var d in hurt ) d.OnDamage( new DamageInfo( state.Damage, GameObject, GameObject ) );
+				state = (state.AirOut, state.Next + 1, Math.Min( state.Damage + 2, 15 ));
+			}
+			_under[go] = state;
+		}
+		foreach ( var go in _under.Keys.Where( k => !seen.Contains( k ) ).ToArray() ) _under.Remove( go );
+	}
+
 	void ITriggerListener.OnTriggerEnter( Collider other )
 	{
 		if ( other.GameObject.Components.GetInAncestorsOrSelf<Bot>() is { } bot ) _bots.Add( bot );
@@ -110,6 +141,8 @@ public sealed class Liquid : Component, Component.ITriggerListener
 		_bots.RemoveWhere( x => !x.IsValid() );
 		bool hurt = _damage > 1f;
 		if ( hurt ) _damage = 0;
+
+		Drown();
 
 		if ( hurt && Type != LiquidType.Water )
 		{

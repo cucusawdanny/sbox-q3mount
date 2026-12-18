@@ -71,6 +71,12 @@ public static class Effects
 			// black is clear: the game adds the picture to what is behind it
 			if ( glow ) for ( int i = 0; i + 3 < image.Pixels.Length; i += 4 ) image.Pixels[i + 3] = Math.Max( image.Pixels[i], Math.Max( image.Pixels[i + 1], image.Pixels[i + 2] ) );
 			if ( turned ) image = Turn( image );
+			// sprites and marks: the game clamps these pictures (clampmap); the outermost pixels made clear so a sprite's
+			// edge never shows as a faint square (smoke and blood puffs did)
+			else ClearEdge( image );
+			// explosions are drawn on a round dish model in the game (dishFlashModel), never as a square: fade the
+			// picture out towards a circle so the corners of our flat sprite never show
+			if ( name.Contains( "boom" ) ) Round( image );
 			Pictures[key] = texture = Texture.Create( image.Width, image.Height ).WithData( image.Pixels ).WithMips().Finish();
 		}
 		return texture;
@@ -80,6 +86,30 @@ public static class Effects
 	/// The picture turned a quarter: the game lays a beam picture's width along the beam, a line renderer lays its height
 	/// along it (an unturned rail core showed as bars across the beam).
 	/// </summary>
+	static void Round( IdTech3.Formats.ImageData image )
+	{
+		int w = image.Width, h = image.Height;
+		var p = image.Pixels;
+		for ( int y = 0; y < h; y++ )
+			for ( int x = 0; x < w; x++ )
+			{
+				float dx = (x + 0.5f) / w * 2 - 1, dy = (y + 0.5f) / h * 2 - 1;
+				float k = Math.Clamp( (1 - MathF.Sqrt( dx * dx + dy * dy )) / 0.3f, 0, 1 );
+				int i = (y * w + x) * 4;
+				for ( int c = 0; c < 4; c++ ) p[i + c] = (byte)(p[i + c] * k);
+			}
+	}
+
+	static void ClearEdge( IdTech3.Formats.ImageData image )
+	{
+		int w = image.Width, h = image.Height;
+		var p = image.Pixels;
+		// colour too, not just alpha: an added (glow) picture ignores alpha, and the explosion kept its square edge
+		void Clear( int i ) { p[i] = p[i + 1] = p[i + 2] = p[i + 3] = 0; }
+		for ( int x = 0; x < w; x++ ) { Clear( x * 4 ); Clear( ((h - 1) * w + x) * 4 ); }
+		for ( int y = 0; y < h; y++ ) { Clear( (y * w) * 4 ); Clear( (y * w + w - 1) * 4 ); }
+	}
+
 	static IdTech3.Formats.ImageData Turn( IdTech3.Formats.ImageData image )
 	{
 		int w = image.Width, h = image.Height;
@@ -329,13 +359,10 @@ public static class Effects
 	/// <summary>A blood stain where a gib lands (bloodMark, gfx/damage/blood_stain).</summary>
 	public static void BloodMark( string game, Vector3 at, Vector3 normal )
 	{
-		// bloodMark subtracts its colour from the wall (GL_ZERO, GL_ONE_MINUS_SRC_COLOR); our mark materials cannot yet,
-		// and drawn as they are the stains were black squares: off until they can
-		return;
 		if ( !Q3Settings.Marks || GameData.Find( game ) is not { } data || Picture( data, "gfx/damage/blood_stain" ) is not { } picture ) return;
 		var key = $"{data.Dir}/gfx/damage/blood_stain";
 		if ( !Marks.TryGetValue( key, out var model ) || model.IsError )
-			Marks[key] = model = Quad( MarkMaterial( key, picture, false ) );
+			Marks[key] = model = Quad( MarkMaterial( key, picture, true ) ); // bloodMark is alpha-blended (GL_SRC_ALPHA)
 		var go = Make( "mark", at + normal * 0.3f, 10 );
 		go.WorldRotation = Rotation.LookAt( normal ) * Rotation.FromRoll( Sandbox.Game.Random.Float( 0, 360 ) );
 		go.WorldScale = Sandbox.Game.Random.Float( 16, 24 );

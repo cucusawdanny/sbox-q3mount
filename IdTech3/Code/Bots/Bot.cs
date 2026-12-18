@@ -365,7 +365,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	void Respawn()
 	{
 		// the body was hidden when the corpse took its place, or when it burst
-		_gibbed = false;
+		_gibbed = false; _hopZ = 0; _hopSpeed = 0;
 		ShowBody( true );
 		var spawns = Scene.GetAllComponents<SpawnPoint>().ToArray();
 		if ( spawns.Length > 0 ) WorldPosition = Sandbox.Game.Random.FromArray( spawns ).WorldPosition;
@@ -632,6 +632,16 @@ public sealed partial class Bot : Component, Component.IDamageable
 		Velocity = Vector3.Zero;
 	}
 
+	/// <summary>A random spawn point or item spot more than 256 away that has a route: tried a few times.</summary>
+	void Wander()
+	{
+		var places = Scene.GetAllComponents<SpawnPoint>().Select( p => p.WorldPosition )
+			.Concat( Registry<ItemSpot>.All.Where( i => i.IsValid() ).Select( i => i.WorldPosition ) )
+			.Where( p => (p - WorldPosition).Length > 256 ).ToArray();
+		for ( int tries = 0; tries < 4 && places.Length > 0 && _steps is null; tries++ )
+			GoTo( Sandbox.Game.Random.FromArray( places ) );
+	}
+
 	/// <summary>Walk to a place (feet or item position). Returns the expected seconds, or null if there is no route.</summary>
 	public float? GoTo( Vector3 target )
 	{
@@ -666,6 +676,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 
 		Decay();
 		FallScream();
+		Hop();
 		if ( GetComponent<BotAnimator>() is { } animator )
 		{
 			if ( _heldFor != _weapon )
@@ -689,6 +700,9 @@ public sealed partial class Bot : Component, Component.IDamageable
 			_think = 1;
 			Plan();
 			// nowhere to go from here for a while (a ledge with no way off): start again, as the game's bots do
+			// no item worth going for (a lone bot, or a map with few items): roam to a random place, as BotRoamGoal
+			// does, rather than stand and be respawned elsewhere
+			if ( _steps is null ) Wander();
 			if ( _steps is not null ) _lost = 0;
 			else if ( _lost > 10 )
 			{
@@ -707,7 +721,6 @@ public sealed partial class Bot : Component, Component.IDamageable
 		Collect();
 		Footsteps();
 		if ( Aggressive ) Fight();
-		Hop();
 	}
 
 	TimeSince _lost;
@@ -721,15 +734,20 @@ public sealed partial class Bot : Component, Component.IDamageable
 	/// As the game's bots on the way to a long-term goal (BotNearbyGoal): every so often, an item within a second and a half
 	/// of travel that is worth having is picked up on the way. This is how they collect shards, ammo and small health.
 	/// </summary>
+	bool _onNearby;
+
 	void NearbyGoal()
 	{
-		if ( !Roam || !_nextNearby || _planner is null || _enemy.IsValid() || Order != Q3Order.Free ) return;
+		// as BotNearbyGoal, a nearby item is gone for until it is reached (or given up): picking again on the way made
+		// two items next to each other swap as the goal for ever and the bot turned back and forth on the spot
+		if ( _onNearby || !Roam || !_nextNearby || _planner is null || _enemy.IsValid() || Order != Q3Order.Free ) return;
 		_nextNearby = 0.5f;
 		if ( _steps is null || _step >= _steps.Count || _steps[_step].Travel is not (AasTravel.Walk or AasTravel.Crouch) ) return;
 		// a flag carrier only looks a short way (range 50 rather than 150)
 		float range = Match.Mode == Q3Mode.CaptureTheFlag && Match.Flags.Any( f => f.Carrier == this ) ? 0.5f : 1.5f;
 		if ( _planner.Nearby( Origin, Time.Now, range, _goal ) is not { } near ) return;
 		(_goal, _steps) = near;
+		_onNearby = true;
 		_step = 0;
 		_progress = 0;
 		_from = Origin;
@@ -743,6 +761,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		// standing at a big item that is about to come back: wait for it
 		if ( _planner is { } held && _goal >= 0 && held.WaitingAt( _goal, Origin ) ) return;
 		if ( _planner?.Choose( Origin, Time.Now ) is not { } choice ) return;
+		_onNearby = false;
 		(_goal, _steps) = choice;
 		_step = 0;
 		_progress = 0;
@@ -1021,7 +1040,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	TimeUntil _nextHop;
 
 	/// <summary>
-	/// As BotAttackMove: about once a second in a fight a bot jumps, with the character's CHARACTERISTIC_JUMPER as the
+	/// As BotAttackMove: in a fight a bot jumps, with the character's CHARACTERISTIC_JUMPER as the
 	/// chance; a jump leaves the ground at the game's JUMP_VELOCITY of 270 and falls back under gravity.
 	/// </summary>
 	void Hop()
@@ -1032,10 +1051,11 @@ public sealed partial class Bot : Component, Component.IDamageable
 			_hopZ = MathF.Max( 0, _hopZ + _hopSpeed * Time.Delta );
 			if ( _hopZ <= 0 ) _hopSpeed = 0;
 		}
-		else if ( !_dead && Dodging && _nextHop )
+		else if ( !_dead && _enemy.IsValid() && !InAir && _nextHop )
 		{
-			_nextHop = 1;
-			if ( Sandbox.Game.Random.Float() < Trait( "CHARACTERISTIC_JUMPER", 0 ) ) _hopSpeed = 270;
+			// checked every think (100 ms), at most one jump a second (attackjump_time)
+			_nextHop = 0.1f;
+			if ( Sandbox.Game.Random.Float() < Trait( "CHARACTERISTIC_JUMPER", 0 ) ) { _hopSpeed = 270; _nextHop = 1; }
 		}
 		foreach ( var child in GameObject.Children )
 			if ( child.Name is "Collider" ) child.LocalPosition = child.LocalPosition.WithZ( _hopZ );
@@ -1100,7 +1120,8 @@ public sealed partial class Bot : Component, Component.IDamageable
 	/// <summary>How high the bot is off the ground in a jump, for tests.</summary>
 	public float HopHeight => _hopZ;
 
-	float? _drawnZ;
+	float? _drawnZ, _stepAt;
+	float _stepChange;
 	GameObject _visual;
 
 	protected override void OnUpdate() => EaseSteps();
@@ -1109,11 +1130,22 @@ public sealed partial class Bot : Component, Component.IDamageable
 	{
 		if ( !_visual.IsValid() ) _visual = GameObject.Children.FirstOrDefault( c => c.Name == "Model" );
 		if ( !_visual.IsValid() ) return;
+		// as CG_StepOffset: only a real step (a jump in height in one tick, up to STEPSIZE) is smoothed, and the offset
+		// runs out in a straight line over STEP_TIME (200 ms). Slopes and ramps are drawn where the body is, so the
+		// feet never trail the ground (an eased follow left them up to 18 inside a ramp, or above it, for a second)
 		float z = WorldPosition.z;
-		bool walking = !_dead && !InAir; // any ground travel (a stair lifts the root 16 in one tick, so its speed said 'flying')
-		if ( !walking || _drawnZ is not { } drawn || MathF.Abs( z - drawn ) > MaxStepChange ) _drawnZ = z;
-		else _drawnZ = drawn + (z - drawn) * (1 - MathF.Exp( -Time.Delta / StepFollow ));
-		_visual.LocalPosition = Vector3.Up * (OriginHeight + _drawnZ.Value - z + _hopZ);
+		bool walking = !_dead && !InAir;
+		float dz = _drawnZ is { } last ? z - last : 0;
+		_drawnZ = z;
+		if ( walking && MathF.Abs( dz ) >= 4 && MathF.Abs( dz ) <= 18 )
+		{
+			float left = _stepAt is { } at ? MathF.Max( 0, 1 - (Time.Now - at) / 0.2f ) * _stepChange : 0;
+			_stepChange = Math.Clamp( left + dz, -MaxStepChange, MaxStepChange );
+			_stepAt = Time.Now;
+		}
+		else if ( !walking ) _stepAt = null;
+		float offset = _stepAt is { } since ? -_stepChange * MathF.Max( 0, 1 - (Time.Now - since) / 0.2f ) : 0;
+		_visual.LocalPosition = Vector3.Up * (OriginHeight + offset + _hopZ);
 	}
 
 	/// <summary>Walk the route for this long, spilling into the following steps.</summary>

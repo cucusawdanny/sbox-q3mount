@@ -200,11 +200,41 @@ public sealed class BotAnimator : Component
 		_upper.Enabled = _renderer.Enabled && _renderer.Active && _upper.Model is not null;
 	}
 
+	/// <summary>When each frame model was built: a new one is drawn for the first time behind the shown one.</summary>
+	static readonly Dictionary<Model, float> Born = new();
+	readonly Dictionary<ModelRenderer, ModelRenderer> _warm = new();
+
 	void Swap( ModelRenderer r, Model m )
 	{
+		// a frame model just built has materials that are not ready on its first frames drawn: shown at once, the body
+		// flashed see-through as it changed animation. Draw it a few frames on a second renderer in the same place
+		// (under the old one) and only then switch
+		if ( m is not null && r.Model is not null && Born.TryGetValue( m, out var born ) && Time.Now - born < 0.1f )
+		{
+			var warm = Warm( r );
+			// the model it drew last frame has been on screen once: it is the one shown now, one frame late, so the
+			// body never stays behind on an old pose while every frame of a new animation is still new
+			if ( warm.Model is not null && warm.Model != m && warm.Enabled )
+			{
+				r.Model = warm.Model;
+				if ( !string.IsNullOrEmpty( _skin ) ) r.MaterialGroup = _skin;
+			}
+			warm.Model = m;
+			if ( !string.IsNullOrEmpty( _skin ) ) warm.MaterialGroup = _skin;
+			warm.Enabled = r.Enabled;
+			return;
+		}
 		// every frame has its own materials: keep the skin choice (the one it started with, not one read back)
 		r.Model = m;
 		if ( !string.IsNullOrEmpty( _skin ) ) r.MaterialGroup = _skin;
+		if ( _warm.TryGetValue( r, out var w ) && w.IsValid() ) w.Enabled = false;
+	}
+
+	ModelRenderer Warm( ModelRenderer r )
+	{
+		if ( _warm.TryGetValue( r, out var w ) && w.IsValid() ) return w;
+		var go = new GameObject( r.GameObject, true, "Warm" ) { Flags = GameObjectFlags.NotSaved };
+		return _warm[r] = go.AddComponent<ModelRenderer>();
 	}
 
 	bool Has( int anim ) => anim < _anims.Anims.Count && _anims.Anims[anim].Count > 0;
@@ -282,6 +312,7 @@ public sealed class BotAnimator : Component
 		Count( watch );
 		if ( model is null || model.IsError ) return default;
 		LegsModels.Add( model );
+		Born[model] = Time.Now;
 		return LegsFrames[key] = (model, tag);
 	}
 
@@ -295,6 +326,7 @@ public sealed class BotAnimator : Component
 			$"{_path}/t{p.F}_{p.N}.{p.Q}_{(held is null ? "" : PathUtil.StripExtension( PathUtil.FileName( held ) ))}.vmdl", held, out _ );
 		Count( watch );
 		if ( model is null || model.IsError ) return null;
+		Born[model] = Time.Now;
 		return TorsoFrames[key] = model;
 	}
 

@@ -72,6 +72,6 @@ public static class Q3Settings
 	/// <summary>Milliseconds a spent casing stays; 0 for none.</summary>
 	public static float BrassTime => Math.Clamp( Number( "q3_brass_time", 1500 ), 0, 10000 );
 	/// <summary>Milliseconds the railgun's beam stays.</summary>
-	public static float RailTime => Math.Clamp( Number( "q3_rail_time", 600 ), 100, 3000 );
+	public static float RailTime => Math.Clamp( Number( "q3_rail_time", 400 ), 100, 3000 );
 	public static bool Gibs => Flag( "q3_gibs", true );
 }

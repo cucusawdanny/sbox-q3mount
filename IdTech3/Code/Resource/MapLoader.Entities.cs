@@ -252,6 +252,8 @@ sealed partial class MapLoader
 		}
 
 		if ( !_itemModels.TryGetValue( className, out var model ) || ModelResource( model ) is null ) return;
+		// items.c names a few models with the wrong extension (ammo_rockets is "rocketam.dm3"): use the file that is there
+		if ( !_game.Fs.Exists( PathUtil.Normalize( model ) ) ) model = PathUtil.StripExtension( model ) + ".md3";
 		ItemBob.Attach( spot, _game, className, PathUtil.Normalize( model ) );
 	}
 

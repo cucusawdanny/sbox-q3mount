@@ -58,7 +58,7 @@ public static class Q3Options
 	public static float BrassTime { get; set; } = 1500;
 
 	[ConVar( "q3_rail_time", ConVarFlags.Saved, Help = "Milliseconds the railgun beam stays" )]
-	public static float RailTime { get; set; } = 600;
+	public static float RailTime { get; set; } = 400;
 
 	[ConVar( "q3_volume", ConVarFlags.Saved, Help = "Loudness of weapons, bots and map sounds, 0 to 1" )]
 	public static float Volume { get; set; } = 0.25f;
