@@ -765,6 +765,24 @@ public sealed partial class Bot : Component, Component.IDamageable
 			: guard ? null
 			: enemy.Carrier.IsValid() ? enemy.Carrier.WorldPosition
 			: enemy.Position;
+
+		// what the game's bots tell their team as their job changes (teamplay.h)
+		var flagName = Team == Q3Match.Red ? "red flag" : "blue flag";
+		var role = enemy.Carrier == this ? "ctf_gotflag"
+			: !own.AtHome ? "returnflag_start"
+			: guard ? "defend_start"
+			: enemy.Carrier.IsValid() ? "accompany_start"
+			: "captureflag_start";
+		if ( role != _role )
+		{
+			_role = role;
+			TeamChat( role, role == "accompany_start" ? (enemy.Carrier as Bot)?.DisplayName ?? "you" : flagName );
+		}
+		// a team leader, as BotTeamAI elects one: the first of the team announces itself once, a little after the start
+		if ( !_announced && mates.Count > 1 && mates[0] == this && _alive > 10 )
+		{
+			_announced = TeamChat( "iamteamleader", DisplayName );
+		}
 		if ( to is { } target && (target - Origin).Length > 40 ) GoTo( target );
 	}
 
@@ -826,6 +844,26 @@ public sealed partial class Bot : Component, Component.IDamageable
 		return true;
 	}
 
+	string _role;
+	bool _announced;
+	TimeSince _alive;
+	TimeSince _teamSpoke = 100;
+
+	/// <summary>
+	/// A line to the team from teamplay.h, which the character's chat file includes. Team chat is not held back by the
+	/// 25 s chat gap (the game's bots send these as orders and reports), only kept from repeating within 8 s.
+	/// </summary>
+	public bool TeamChat( string type, string about )
+	{
+		if ( !Q3Settings.Chat || _teamSpoke < 8 ) return false;
+		if ( Text( "CHARACTERISTIC_CHAT_FILE" ) is not { } file || GameData.Find( Game ) is not { } game ) return false;
+		_chat ??= BotFileReader.Load( game.Fs.ReadText, $"botfiles/{file}" );
+		var name = Text( "CHARACTERISTIC_CHAT_NAME" );
+		if ( _chat is null || name is null || !_chat.Chats.TryGetValue( name, out var types ) || !types.TryGetValue( type, out var lines ) || lines.Count == 0 ) return false;
+		_teamSpoke = 0;
+		Match.Say( $"({(Team == Q3Match.Red ? "red" : "blue")}) {DisplayName}: {Fill( Sandbox.Game.Random.FromList( lines ), about )}" ); return true;
+	}
+
 	/// <summary>Say a line of this kind from the bot's chat file.</summary>
 	public void Chat( string type, string about )
 	{
@@ -873,8 +911,10 @@ public sealed partial class Bot : Component, Component.IDamageable
 		if ( weights is null ) return null;
 
 		var spots = Registry<ItemSpot>.All.Where( s => s.IsValid() && s.Scene == Scene ).ToArray();
-		var goals = spots.Select( s => new BotGoal( s.ClassName, s.WorldPosition ) ).ToList();
-		return new BotPlanner( _router, goals, weights, Holding, i => spots[i].Available && !InHurtVolume( spots[i].WorldPosition ) ) { Eta = i => spots[i].IsValid() ? spots[i].SecondsLeft : 0, Tricks = () => CanRocketJump };
+		// positions taken once: a dropped weapon's spot can be destroyed while a planner still holds it
+		var places = spots.Select( s => s.WorldPosition ).ToArray();
+		var goals = spots.Select( s => new BotGoal( s.ClassName, places[Array.IndexOf( spots, s )] ) ).ToList();
+		return new BotPlanner( _router, goals, weights, Holding, i => spots[i].IsValid() && spots[i].GameObject.IsValid() && spots[i].Available && !InHurtVolume( places[i] ) ) { Eta = i => spots[i].IsValid() ? spots[i].SecondsLeft : 0, Tricks = () => CanRocketJump };
 	}
 
 	TimeSince _blocked;
