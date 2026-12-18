@@ -153,7 +153,7 @@ public static class Arsenal
 				case "weapon_railgun":
 				{
 					// railCore: railcorethin_mono added on in the shooter's colour, scrolling, fading over the trail time
-					var core = Effects.Beam( game, "gfx/misc/railcorethin_mono", muzzle, end, new Color( 1, 0.1f, 0.05f ), 6, Q3Settings.RailTime / 1000 );
+					var core = Effects.Beam( game, "gfx/misc/railcorethin_mono", muzzle, end, new Color( 1, 0.1f, 0.05f ), 12, Q3Settings.RailTime / 1000 );
 					var fx = core.GetComponent<Q3Effect>();
 					fx.Fade = 1;
 					fx.Scroll = -1;
@@ -163,15 +163,19 @@ public static class Arsenal
 				case "weapon_lightning":
 				{
 					// lightningBolt: two untinted layers of lightning3, each scrolling and flickering at its own rate, 8 wide (RB_SurfaceLightningBolt)
-					var a = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, Color.White, 8, 0.06f, 64 ).GetComponent<Q3Effect>();
+					// DoRailCore lays one picture over 256 units, tcMod scale 2 and 1.3 make it 128 and about 197: a jagged
+					// bolt (once stretched over 512 and 768, it read as a smooth thin streak)
+					// the game draws four crossed strips of each layer, so the bolt's middle adds up to white: brighter
+					// layers, a little narrower (one strip facing the camera showed the whole wiggle)
+					var hot = new Color( 2.2f, 2.2f, 2.2f );
+					var a = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, hot, 6, 0.06f, 16 * 8 / 6f ).GetComponent<Q3Effect>();
 					a.Scroll = -5;
 					a.Flicker = new Vector3( 1, 0.5f, 7.1f );
-					var b = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, Color.White, 8, 0.06f, 96 ).GetComponent<Q3Effect>();
+					var b = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, hot, 6, 0.06f, 24.6f * 8 / 6f ).GetComponent<Q3Effect>();
 					b.Scroll = 7.2f;
 					b.Flicker = new Vector3( 1, 0.8f, 8.1f );
 					// the game draws the bolt additive and overbright, so it blooms: a soft blue halo along it, and the
 					// lightning flash's light at the muzzle (weaponInfo flashDlightColor 0.6 0.6 1)
-					Effects.Glow( muzzle, end, new Color( 0.35f, 0.45f, 1f ) * 0.6f, 20, 0.06f );
 					Effects.Light( muzzle, new Color( 0.6f, 0.6f, 1 ) * 2, 200, 0.06f );
 				}
 					break;

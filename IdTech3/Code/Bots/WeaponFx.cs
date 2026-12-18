@@ -67,7 +67,8 @@ public static class WeaponFx
 				if ( loud && Sandbox.Game.Random.Int( 0, 2 ) == 0 ) Effects.Play( game, Sandbox.Game.Random.FromArray( Ricochets ), at );
 				break;
 			case "weapon_lightning":
-				Glow( game, "models/weaphits/plasmaboom", spot, 28, 0.12f );
+				// the impact flare (crackle.md3 in the game): a bright added burst
+				Glow( game, "models/weaphits/plasmaboom", spot, 48, 0.12f );
 				Effects.Light( spot, new Color( 0.6f, 0.6f, 1 ) * 1.5f, 80, 0.08f );
 				if ( loud ) Effects.Play( game, Sandbox.Game.Random.FromArray( Zaps ), at );
 				break;

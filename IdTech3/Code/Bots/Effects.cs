@@ -196,38 +196,6 @@ public static class Effects
 		return line;
 	}
 
-	static Texture _soft;
-
-	/// <summary>A soft edge: bright along the middle, clear at the sides (a line has no glow of its own).</summary>
-	static Texture Soft()
-	{
-		if ( _soft.IsValid() ) return _soft;
-		// the fade runs across x: a line renderer lays a texture's x across the beam
-		const int W = 32, H = 4;
-		var pixels = new byte[W * H * 4];
-		for ( int x = 0; x < W; x++ )
-		{
-			float t = MathF.Abs( (x + 0.5f) / W * 2 - 1 );
-			byte a = (byte)(255 * MathF.Pow( 1 - t, 1.6f ));
-			for ( int y = 0; y < H; y++ ) { int i = (y * W + x) * 4; pixels[i] = pixels[i + 1] = pixels[i + 2] = 255; pixels[i + 3] = a; }
-		}
-		return _soft = Texture.Create( W, H ).WithData( pixels ).WithMips().Finish();
-	}
-
-	/// <summary>A beam with a soft glowing edge, the way the game's beams shine.</summary>
-	public static void Glow( Vector3 from, Vector3 to, Color colour, float width, float life )
-	{
-		var line = Make( "beam", from, life ).AddComponent<LineRenderer>();
-		line.UseVectorPoints = true;
-		line.VectorPoints = [from, to];
-		line.Color = colour;
-		line.Width = width;
-		line.Lighting = false;
-		line.CastShadows = false;
-		line.Opaque = false;
-		line.Texturing = line.Texturing with { Texture = Soft(), UnitsPerTexture = 64, Scroll = 0 };
-	}
-
 	public static void Beam( Vector3 from, Vector3 to, Color colour, float width, float life )
 	{
 		var line = Make( "beam", from, life ).AddComponent<LineRenderer>();
@@ -256,11 +224,15 @@ public static class Effects
 			"weapon_gauntlet" => (null, 0f, false),
 			_ => ("gfx/damage/burn_med_mrk", 64f, false)
 		};
-		if ( !Q3Settings.Marks || name is null || GameData.Find( game ) is not { } data || Picture( data, name ) is not { } picture ) return;
+		if ( !Q3Settings.Marks || name is null || GameData.Find( game ) is not { } data ) return;
+		// the dark marks darken the wall by their colour (GL_ZERO GL_ONE_MINUS_SRC_COLOR): drawn as black whose
+		// opacity is the picture's brightness, laid over the wall (the subtractive blend drew them white)
+		var picture = blend ? Picture( data, name ) : DarkPicture( data, name );
+		if ( picture is null ) return;
 
 		var key = $"{data.Dir}/{name}";
 		if ( !Marks.TryGetValue( key, out var model ) || model.IsError )
-			Marks[key] = model = Quad( MarkMaterial( key, picture, blend ) );
+			Marks[key] = model = Quad( MarkMaterial( key, picture, true ) );
 
 		var go = Make( "mark", at + normal * 0.3f, 10 );
 		go.WorldRotation = Rotation.LookAt( normal ) * Rotation.FromRoll( Sandbox.Game.Random.Float( 0, 360 ) );
@@ -273,6 +245,24 @@ public static class Effects
 			var oldest = Marked.Dequeue();
 			if ( oldest.IsValid() ) oldest.Destroy();
 		}
+	}
+
+	static readonly Dictionary<string, Texture> Darks = new();
+
+	/// <summary>A picture as black, as opaque as it is bright, its border clear.</summary>
+	static Texture DarkPicture( GameData data, string name )
+	{
+		var key = $"{data.Dir}/{name}";
+		if ( Darks.TryGetValue( key, out var texture ) && texture.IsValid() ) return texture;
+		if ( data.FindImage( name ) is not { } path || data.LoadImage( path )?.ToRgba() is not { } image ) return null;
+		var p = image.Pixels;
+		for ( int i = 0; i + 3 < p.Length; i += 4 )
+		{
+			p[i + 3] = Math.Max( p[i], Math.Max( p[i + 1], p[i + 2] ) );
+			p[i] = p[i + 1] = p[i + 2] = 0;
+		}
+		ClearEdge( image );
+		return Darks[key] = Texture.Create( image.Width, image.Height ).WithData( p ).WithMips().Finish();
 	}
 
 	/// <summary>Most marks darken the wall by their colour; the energy ones are laid over it.</summary>
@@ -378,10 +368,36 @@ public static class Effects
 	{
 		if ( GameData.Find( game ) is not { } data ) return;
 		Play( game, "sound/world/telein.wav", feet );
-		// the spawn model (telep.md3) needs its additive teleportEffect shader; drawn opaque it hid the body as an orange
-		// column, so only the flash for now
-		var go = Make( "teleport", feet, 0.5f );
-		Light( feet + Vector3.Up * 32, new Color( 0.6f, 0.6f, 1f ) * 2, 160, 0.4f );
+		// CG_SpawnEffect: telep.md3 drawn with teleportEffect (teleportEffect2 added, GL_ONE GL_ONE), fading out over
+		// half a second, 16 below the player origin. Its own surface material drew it as an opaque orange column
+		var go = Make( "teleport", feet + Vector3.Up * 8, 0.5f );
+		Light( feet + Vector3.Up * 32, new Color( 1f, 0.6f, 0.55f ) * 2, 160, 0.4f );
+		var model = Model.Load( data.ResourcePath( "models/misc/telep.md3", ".vmdl" ) );
+		if ( model is null || model.IsError || Picture( data, "gfx/misc/teleportEffect2" ) is not { } picture ) return;
+		_teleport ??= data.GetModelMaterial( "teleportEffect" ) ?? AddedMaterial( "teleport", picture );
+		var renderer = go.AddComponent<ModelRenderer>();
+		renderer.Model = model;
+		renderer.MaterialOverride = _teleport;
+		renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+		go.AddComponent<Q3FadeModel>().Life = 0.5f;
+	}
+
+	static Material _teleport;
+
+	/// <summary>A picture added to what is behind it (GL_ONE GL_ONE), both sides drawn.</summary>
+	static Material AddedMaterial( string key, Texture picture )
+	{
+		var material = Material.Create( $"q3add_{key}", MaterialBuilder.ShaderPath );
+		material.SetFeature( "F_ID3_BLEND", 1 );
+		material.SetFeature( "F_ID3_SURFACE", 1 );
+		material.SetFeature( "F_RENDER_BACKFACES", 1 );
+		material.Set( "g_nId3Blend", 1 );
+		material.Set( "g_flId3StageCount", 1f );
+		material.Set( "g_vId3Params", new Vector4( 0, 128, 0, 1 ) );
+		material.Set( "Stage0", picture );
+		material.Set( "g_vS0Blend", new Vector4( (float)Formats.BlendFactor.One, (float)Formats.BlendFactor.One, 0, 1 ) );
+		material.Set( "g_vS0Gen", new Vector4( 0, 1, 1, 1 ) );
+		return material;
 	}
 
 	/// <summary>The animation of a missile going off.</summary>
@@ -389,8 +405,8 @@ public static class Effects
 	{
 		var (pattern, size, colour) = weapon.Class switch
 		{
-			"weapon_rocketlauncher" => ("models/weaphits/rlboom/rlboom_", 96f, new Color( 1, 0.7f, 0.2f )),
-			"weapon_grenadelauncher" => ("models/weaphits/glboom/glboom_", 96f, new Color( 1, 0.7f, 0.2f )),
+			"weapon_rocketlauncher" => ("models/weaphits/rlboom/rlboom_", 144f, new Color( 1, 0.7f, 0.2f )),
+			"weapon_grenadelauncher" => ("models/weaphits/glboom/glboom_", 144f, new Color( 1, 0.7f, 0.2f )),
 			"weapon_bfg" => ("models/weaphits/bfgboom/bfgboom_", 128f, new Color( 0.3f, 1, 0.3f )),
 			_ => (null, 24f, new Color( 0.3f, 0.3f, 1 ))
 		};
@@ -467,5 +483,20 @@ public sealed class Q3Gib : Component
 		}
 		WorldPosition = next;
 		WorldRotation *= Rotation.From( 400 * Time.Delta, 250 * Time.Delta, 0 );
+	}
+}
+
+/// <summary>A model that fades to nothing over its life (rgbGen entity with a falling colour).</summary>
+[Title( "idTech3 Fading Model" ), Category( "idTech3" ), Icon( "blur_on" )]
+public sealed class Q3FadeModel : Component
+{
+	public float Life { get; set; } = 0.5f;
+	TimeSince _age;
+
+	protected override void OnStart() => _age = 0;
+
+	protected override void OnUpdate()
+	{
+		if ( GetComponent<ModelRenderer>() is { } r ) r.Tint = Color.White * MathF.Max( 0, 1 - _age / Life );
 	}
 }
