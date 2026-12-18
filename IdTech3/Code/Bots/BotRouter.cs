@@ -20,11 +20,18 @@ public sealed class AasRouter( AasFile aas ) : IBotRouter
 	/// <summary>Places no link may land in (lava, slime, deadly hurt volumes), set by the bots of the scene.</summary>
 	public Func<Vector3, bool> Avoid { get; set; }
 
+	bool _viaPad;
+
+	/// <summary>The velocity the jump pad at a place throws a body with, and the gravity it falls under.</summary>
+	public Func<Vector3, (Vector3 Velocity, float Gravity)?> PadThrow { get; set; }
+
 	public (List<BotStep> Steps, float Seconds)? Route( Vector3 from, Vector3 to, bool tricks = false )
 	{
+		var original = to;
 		// an item hanging in the air (q3dm17's shards over the void) has no area of its own: the game's bots take it
 		// in flight, off the jump pad whose throw passes through it
-		if ( aas.AreaAt( StandingPoint( to ) ) == 0 && ThrownThrough( to ) is { } pad )
+		// also an item in an area nothing leads into (q3dm17's floating platform): the normal search finds no way there
+		if ( (aas.AreaAt( StandingPoint( to ) ) == 0 || !Reachable( to )) && ThrownThrough( to ) is { } pad )
 		{
 			if ( Route( from, pad.Start, tricks ) is not { } run ) return null;
 			run.Steps.Add( new BotStep( AasTravel.JumpPad, pad.End, pad.Time ) );
@@ -36,7 +43,17 @@ public sealed class AasRouter( AasFile aas ) : IBotRouter
 		to = StandingPoint( to );
 		var route = AasRoute.Find( aas, start, to, null, Avoid );
 		if ( route is null && tricks ) route = AasRoute.Find( aas, start, to, t => t == AasTravel.RocketJump || AasRoute.Basic( t ), Avoid );
-		if ( route is null ) return null;
+		if ( route is null )
+		{
+			// no way on foot: perhaps a jump pad's flight takes it on the way (its flight passes the item)
+			if ( _viaPad || ThrownThrough( original ) is not { } flight ) return null;
+			_viaPad = true;
+			var walk = Route( from, flight.Start, tricks );
+			_viaPad = false;
+			if ( walk is not { } way ) return null;
+			way.Steps.Add( new BotStep( AasTravel.JumpPad, flight.End, flight.Time ) );
+			return (way.Steps, way.Seconds + flight.Time / 100f);
+		}
 
 		var steps = new List<BotStep>();
 		if ( start != from ) steps.Add( new BotStep( AasTravel.Walk, start, 0 ) );
@@ -55,6 +72,15 @@ public sealed class AasRouter( AasFile aas ) : IBotRouter
 	}
 
 	/// <summary>The jump pad whose flight (as the bots fly it: a 96 unit arc over the straight line) passes the item.</summary>
+	/// <summary>Whether the area an item stands in has any link into it at all.</summary>
+	bool Reachable( Vector3 item )
+	{
+		int area = aas.AreaAt( StandingPoint( item ) );
+		if ( area <= 0 ) return false;
+		foreach ( var r in aas.Reachability ) if ( r.ToArea == area ) return true;
+		return false;
+	}
+
 	AasReach? ThrownThrough( Vector3 item )
 	{
 		AasReach? best = null;
@@ -62,10 +88,20 @@ public sealed class AasRouter( AasFile aas ) : IBotRouter
 		foreach ( var r in aas.Reachability )
 		{
 			if ( r.Travel != AasTravel.JumpPad ) continue;
-			for ( int i = 1; i < 24; i++ )
+			// the pad's real throw when the map has it (a target_position apex): a 96 unit hump over the straight line
+			// passed 108 under q3dm17's combat armour, which the real flight goes through
+			var thrown = PadThrow?.Invoke( r.Start );
+			for ( int i = 1; i < 48; i++ )
 			{
-				float p = i / 24f;
-				var at = Vector3.Lerp( r.Start, r.End, p ) + Vector3.Up * (96 * 4 * p * (1 - p));
+				float p = i / 48f;
+				Vector3 at;
+				if ( thrown is { } t )
+				{
+					float time = p * 3;
+					at = r.Start + t.Velocity * time + Vector3.Down * (0.5f * t.Gravity * time * time);
+					if ( at.z < r.End.z - 64 && time > 0.2f ) break;
+				}
+				else at = Vector3.Lerp( r.Start, r.End, p ) + Vector3.Up * (96 * 4 * p * (1 - p));
 				var miss = item - at;
 				// as a bot's pickup reach: 36 across, 56 up or down
 				if ( MathF.Abs( miss.z ) > 56 ) continue;

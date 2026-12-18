@@ -705,6 +705,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		{
 			Velocity = Vector3.Zero;
 			if ( Fall() ) { Collect(); return; }
+			if ( _resume is { } resume ) { _resume = null; GoTo( resume ); }
 			Collect();
 			if ( Aggressive ) Fight();
 			if ( !Roam || Dodging || _staying || !_think || CampNow() ) return;
@@ -735,6 +736,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	}
 
 	TimeSince _lost;
+	Vector3? _resume;
 
 	/// <summary>Carrying a rocket launcher with the health to spend on a jump.</summary>
 	public bool CanRocketJump => Has( "weapon_rocketlauncher" ) && Health > 60;
@@ -924,6 +926,24 @@ public sealed partial class Bot : Component, Component.IDamageable
 	BBox[] _hurt;
 
 	/// <summary>An item inside a trigger_hurt volume (the void under q3dm17): the route there is a drop to death, so it is no goal.</summary>
+	/// <summary>The throw of the jump pad trigger at a place (an AAS jump pad link starts on it).</summary>
+	(Vector3 Velocity, float Gravity)? PadThrow( Vector3 at )
+	{
+		// the AAS link starts near the pad, not always inside its trigger: the closest pad within reach
+		JumpPad best = null;
+		float bestDistance = 96;
+		foreach ( var pad in Scene.GetAllComponents<JumpPad>() )
+		{
+			if ( pad.GetComponent<Collider>() is not { } c ) continue;
+			var box = c.GetWorldBounds();
+			float d = (box.ClosestPoint( at ) - at).Length;
+			if ( d < bestDistance ) { bestDistance = d; best = pad; }
+		}
+		if ( best is null ) return null;
+		var v = best.LaunchVelocity( at );
+		return v.LengthSquared > 1 ? (v, Gravity) : null;
+	}
+
 	bool InHurtVolume( Vector3 at )
 	{
 		_hurt ??= Scene.GetAllComponents<TriggerHurt>().Where( h => h.Damage >= 50 && h.GetComponent<Collider>().IsValid() )
@@ -941,6 +961,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		var game = GameData.Find( Game );
 		if ( (_router = map?.Router()) is null || game is null ) return null;
 		if ( _router is AasRouter aas && aas.Avoid is null ) aas.Avoid = InHurtVolume;
+		if ( _router is AasRouter thrown && thrown.PadThrow is null ) thrown.PadThrow = PadThrow;
 
 		var character = BotFileReader.Load( game.Fs.ReadText, Script );
 		if ( character is null || !character.Constants.TryGetValue( "CHARACTERISTIC_ITEMWEIGHTS", out var key ) ) return null;
@@ -961,6 +982,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	/// <summary>A closed door is in the way: stand until it opens, but not for ever.</summary>
 	bool DoorAhead()
 	{
+		if ( _steps is null || _step >= _steps.Count ) return false;
 		var heading = (_steps[_step].To - _from).WithZ( 0 );
 		if ( heading.LengthSquared < 1 ) return false;
 
@@ -1192,7 +1214,8 @@ public sealed partial class Bot : Component, Component.IDamageable
 	{
 		if ( DoorAhead() ) return;
 
-		while ( _steps is not null && delta >= 0 )
+		// a jump pad touched on the way drops the route mid-step (the bot flies the pad's throw): stop walking it then
+		while ( _steps is not null && _step < _steps.Count && delta >= 0 )
 		{
 			var step = _steps[_step];
 			if ( Ride( step ) ) return;
@@ -1262,10 +1285,11 @@ public sealed partial class Bot : Component, Component.IDamageable
 			_from = step.To;
 			_progress = 0;
 			_offEdge = 0;
+			if ( _steps is null ) return;
 			if ( ++_step < _steps.Count ) continue;
 
 			// whether or not it got anything, it has seen this spot for now
-			if ( _goal >= 0 ) _planner.Skip( _goal, Time.Now + 5 );
+			if ( _goal >= 0 ) _planner?.Skip( _goal, Time.Now + 5 );
 			_steps = null;
 			_think = 0;
 		}

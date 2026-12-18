@@ -110,7 +110,12 @@ public sealed partial class Bot
 	/// <summary>A jump pad threw it: through the air with that velocity until it lands.</summary>
 	public void Launch( Vector3 velocity )
 	{
-		if ( Travelling || !_launched ) return;
+		// a route's jump pad step is flown as the pad throws (as the game's bots are: the trigger launches them), so the
+		// flight passes what hangs in its way; any other route step is not interrupted by a pad it brushes
+		bool onPad = _steps is not null && _step < _steps.Count && _steps[_step].Travel == IdTech3.Formats.AasTravel.JumpPad;
+		if ( (Travelling && !onPad) || !_launched ) return;
+		// a place it was sent to (not an item it chose) is gone on to after landing
+		_resume = onPad && _goal < 0 ? _steps[^1].To : null;
 		Stop();
 		_fallSpeed = velocity.z;
 		_drift = velocity.WithZ( 0 );

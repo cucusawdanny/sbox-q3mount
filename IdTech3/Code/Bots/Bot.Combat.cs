@@ -140,6 +140,9 @@ public sealed partial class Bot
 		Dodging = skill > 0.3f && Health > 40 && Match.Mode != Q3Mode.CaptureTheFlag && distance < FightRange;
 		if ( !Dodging ) return;
 
+		// never in mid-air: a flight off a jump pad or a ledge cut short dropped the bot straight down (into the void
+		// on q3dm17), or left it hanging and sliding
+		if ( InAir ) { Dodging = false; return; }
 		_steps = null;
 		if ( _turnAway )
 		{
