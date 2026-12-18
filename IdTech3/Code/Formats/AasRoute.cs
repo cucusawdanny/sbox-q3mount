@@ -19,6 +19,9 @@ public static class AasRoute
 		allowed ??= Basic;
 		int start = aas.AreaAt( from ), goal = aas.AreaAt( to );
 		if ( start == 0 || goal == 0 ) return null;
+		// a bot already in lava or slime must still find its way out (the game routes from any area it is in)
+		if ( (aas.Areas[start].Contents & 6) != 0 || (avoid is not null && avoid( from )) ) avoid = null;
+		bool burning = avoid is null && (aas.Areas[start].Contents & 6) != 0;
 
 		var cost = new Dictionary<int, float> { [start] = 0 };
 		var at = new Dictionary<int, Vector3> { [start] = from };
@@ -38,7 +41,7 @@ public static class AasRoute
 				var r = aas.Reachability[i];
 				if ( r.ToArea <= 0 || r.ToArea >= aas.Areas.Length || !allowed( r.Travel ) ) continue;
 				// as TFL_DEFAULT: lava (AREACONTENTS_LAVA 2) and slime (4) areas are never travelled through
-				if ( r.ToArea != goal && (aas.Areas[r.ToArea].Contents & 6) != 0 ) continue;
+				if ( !burning && r.ToArea != goal && (aas.Areas[r.ToArea].Contents & 6) != 0 ) continue;
 				// and any link landing in a volume the map marks as lava, slime or a deadly hurt
 				if ( avoid is not null && avoid( r.End ) ) continue;
 
