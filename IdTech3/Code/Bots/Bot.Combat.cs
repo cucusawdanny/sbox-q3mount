@@ -156,7 +156,7 @@ public sealed partial class Bot
 			if ( tries > 0 ) _side = -_side;
 			side = Vector3.Cross( aim.WithZ( 0 ).Normal, Vector3.Up ) * _side;
 			var chest = Origin;
-			var wall = Scene.Trace.Ray( chest, chest + side * 32 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile" ).Run();
+			var wall = Scene.Trace.Ray( chest, chest + side * 32 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile", "playerclip" ).Run();
 			next = WorldPosition + side * Speed * (0.4f + skill * 0.5f) * Time.Delta;
 			floor = Scene.Trace.Ray( next + side * 16 + Vector3.Up * 24, next + side * 16 - Vector3.Up * 32 )
 				.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile", "npc" ).Run();

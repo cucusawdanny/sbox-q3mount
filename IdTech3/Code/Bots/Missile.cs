@@ -61,7 +61,7 @@ public sealed class Missile : Component
 
 		if ( Weapon.Lobbed ) Velocity += Vector3.Down * Gravity * Time.Delta;
 		var next = WorldPosition + Velocity * Time.Delta;
-		var trace = Scene.Trace.Ray( WorldPosition, next ).WithoutTags( "trigger", "missile" );
+		var trace = Scene.Trace.Ray( WorldPosition, next ).WithoutTags( "trigger", "missile", "playerclip" );
 		if ( Owner.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( Owner );
 		var hit = trace.Run();
 
@@ -122,9 +122,9 @@ public sealed class Missile : Component
 			{
 				if ( (IDamageable)bot == direct || !bot.Alive ) continue;
 				var centre = bot.WorldPosition + Vector3.Up * 28;
-				float distance = (centre - at).Length;
+				float distance = ToBox( bot.WorldPosition, at );
 				if ( distance >= Weapon.SplashRadius ) continue;
-				if ( Scene.Trace.Ray( at, centre ).WithoutTags( "trigger", "npc", "missile" ).Run().Hit ) continue;
+				if ( Scene.Trace.Ray( at, centre ).WithoutTags( "trigger", "npc", "missile", "playerclip" ).Run().Hit ) continue;
 
 				float points = Weapon.SplashDamage * Scale * (1 - distance / Weapon.SplashRadius);
 				// your own splash hurts half as much
@@ -151,7 +151,7 @@ public sealed class Missile : Component
 			foreach ( var player in Scene.GetAllComponents<PlayerController>().ToArray() )
 			{
 				var centre = player.WorldPosition + Vector3.Up * 36;
-				float distance = (centre - at).Length;
+				float distance = ToBox( player.WorldPosition, at );
 				if ( distance >= Weapon.SplashRadius ) continue;
 				float points = Weapon.SplashDamage * Scale * (1 - distance / Weapon.SplashRadius);
 				Arsenal.Knock( player.GameObject, (centre - at).Normal, points );
@@ -163,5 +163,17 @@ public sealed class Missile : Component
 		if ( Weapon.BoomSound is not null && GameData.Find( Game )?.PositionalSound( Weapon.BoomSound ) is { } sound )
 			Effects.Emit( sound, at );
 		GameObject.Destroy();
+	}
+	/// <summary>
+	/// As G_RadiusDamage: the distance from a blast to the nearest point of a body's box (30 wide, 56 tall from the
+	/// feet), not to its middle. From the middle, a rocket at the feet did three quarters of its damage and the plasma
+	/// gun's 20 unit splash almost never reached anyone.
+	/// </summary>
+	internal static float ToBox( Vector3 feet, Vector3 at )
+	{
+		var min = feet + new Vector3( -15, -15, 0 );
+		var max = feet + new Vector3( 15, 15, 56 );
+		var nearest = new Vector3( Math.Clamp( at.x, min.x, max.x ), Math.Clamp( at.y, min.y, max.y ), Math.Clamp( at.z, min.z, max.z ) );
+		return (nearest - at).Length;
 	}
 }

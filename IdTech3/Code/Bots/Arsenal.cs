@@ -146,7 +146,7 @@ public static class Arsenal
 		for ( int i = 0; i < weapon.Pellets; i++ )
 		{
 			var direction = (aim + Vector3.Random * weapon.Spread).Normal;
-			var hit = scene.Trace.Ray( eye, eye + direction * weapon.Range ).IgnoreGameObjectHierarchy( owner ).WithoutTags( "trigger", "missile" ).Run();
+			var hit = scene.Trace.Ray( eye, eye + direction * weapon.Range ).IgnoreGameObjectHierarchy( owner ).WithoutTags( "trigger", "missile", "playerclip" ).Run();
 			var end = hit.Hit ? hit.HitPosition : eye + direction * weapon.Range;
 			switch ( weapon.Class )
 			{

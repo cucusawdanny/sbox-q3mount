@@ -75,10 +75,11 @@ sealed class BotPrefab( GameData game, string name, string model, string script 
 			if ( parts.Length > 1 && parts[1] != "default" ) renderer.MaterialGroup = parts[1];
 
 			var hull = new GameObject( go, true, "Collider" );
-			var capsule = hull.AddComponent<CapsuleCollider>();
-			capsule.Radius = 15;
-			capsule.Start = Vector3.Up * 15;
-			capsule.End = Vector3.Up * 41;
+			// the game's player box: 30 by 30, 56 tall from the feet (a 15 radius capsule was up to a third
+			// smaller a target than the bots of the game shoot at)
+			var box = hull.AddComponent<BoxCollider>();
+			box.Scale = new Vector3( 30, 30, 56 );
+			box.Center = Vector3.Up * 28;
 
 			var animator = go.AddComponent<BotAnimator>();
 			animator.Game = game.Key;

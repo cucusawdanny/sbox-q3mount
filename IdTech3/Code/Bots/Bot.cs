@@ -505,7 +505,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 
 		foreach ( var (_, c) in Seen )
 		{
-			var tr = Scene.Trace.Ray( eye, c.WorldPosition + Vector3.Up * 40 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile" ).Run();
+			var tr = Scene.Trace.Ray( eye, c.WorldPosition + Vector3.Up * 40 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile", "playerclip" ).Run();
 			if ( !tr.Hit || (tr.GameObject.IsValid() && tr.GameObject.Root == c.GameObject.Root) ) return c;
 		}
 		return null;
@@ -578,7 +578,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		if ( MathF.Abs( MathX.DeltaDegrees( facing, wanted ) ) > 25 ) { _nextShot = 0.05f; return; }
 		// as BotCheckAttack: a splash weapon is not fired when what it would hit is inside its own blast radius
 		if ( _weapon.SplashRadius > 0 && Scene.Trace.Ray( eye, eye + aim * _weapon.SplashRadius ).IgnoreGameObjectHierarchy( GameObject )
-			.WithoutTags( "trigger", "missile" ).Run() is { Hit: true } )
+			.WithoutTags( "trigger", "missile", "playerclip" ).Run() is { Hit: true } )
 		{
 			_nextShot = 0.1f;
 			return;
@@ -604,9 +604,11 @@ public sealed partial class Bot : Component, Component.IDamageable
 		float distance = MathF.Max( 1, (target - eye).Length );
 		var off = new Vector3( Sandbox.Game.Random.Float( -1, 1 ), Sandbox.Game.Random.Float( -1, 1 ), 0 ) * (20 * miss / distance);
 		aim = (looking + off).Normal;
-		// tuned against real Quake 3 matches: a 0.3 wobble below 0.8 accuracy cut q3dm1's frag rate to 57% of the game's
-		if ( Accuracy < 0.75f )
-			aim = (aim + new Vector3( Sandbox.Game.Random.Float( -1, 1 ), Sandbox.Game.Random.Float( -1, 1 ), Sandbox.Game.Random.Float( -1, 1 ) ) * (0.15f * miss)).Normal;
+		// as BotAimAtEnemy: below 0.8 accuracy each axis of the direction is off by up to 0.3 times (1 - accuracy). (It
+		// once cut the frag rate to 57% of the game's: the bots were thinner targets then, a capsule, and blasts were
+		// measured to the middle of a body, not its box)
+		if ( Accuracy < 0.8f )
+			aim = (aim + new Vector3( Sandbox.Game.Random.Float( -1, 1 ), Sandbox.Game.Random.Float( -1, 1 ), Sandbox.Game.Random.Float( -1, 1 ) ) * (0.3f * miss)).Normal;
 		Fire( eye, aim );
 	}
 
@@ -684,6 +686,8 @@ public sealed partial class Bot : Component, Component.IDamageable
 		Decay();
 		FallScream();
 		Hop();
+		// players are held off whether the bot walks, stands or falls
+		foreach ( var player in Scene.GetAllComponents<PlayerController>() ) Block( player );
 		if ( GetComponent<BotAnimator>() is { } animator )
 		{
 			if ( _heldFor != _weapon )
@@ -1084,8 +1088,32 @@ public sealed partial class Bot : Component, Component.IDamageable
 			if ( other == this || !other.Alive ) continue;
 			PushOut( other.WorldPosition );
 		}
-		foreach ( var player in Scene.GetAllComponents<PlayerController>() )
-			PushOut( player.WorldPosition );
+	}
+
+	/// <summary>
+	/// A player walking into a bot is stopped at its box, as against any other player in the game: the bot used to be
+	/// shoved aside instead, so the player seemed to walk through it.
+	/// </summary>
+	void Block( PlayerController player )
+	{
+		if ( player.IsProxy ) return;
+		var gap = (player.WorldPosition - WorldPosition).WithZ( 0 );
+		if ( MathF.Abs( WorldPosition.z - player.WorldPosition.z ) >= 56 || gap.Length >= 32 ) return;
+		var away = gap.Length > 0.1f ? gap.Normal : -WorldRotation.Forward;
+		// the one that walked in gives way: a bot walking into a standing player (or a player against a wall) is the
+		// one put back
+		bool playerMoving = player.Body.IsValid() && Vector3.Dot( player.Body.Velocity.WithZ( 0 ), -away ) > Vector3.Dot( Velocity.WithZ( 0 ), away );
+		var to = WorldPosition.WithZ( player.WorldPosition.z ) + away * 32;
+		var wall = Scene.Trace.Ray( player.WorldPosition + Vector3.Up * 24, to + Vector3.Up * 24 ).IgnoreGameObjectHierarchy( player.GameObject )
+			.WithoutTags( "trigger", "missile", "npc", "player" ).Run();
+		if ( !playerMoving || wall.Hit ) { PushOut( player.WorldPosition ); return; }
+		player.WorldPosition = to;
+		if ( player.Body.IsValid() )
+		{
+			var v = player.Body.Velocity;
+			float into = Vector3.Dot( v, -away );
+			if ( into > 0 ) player.Body.Velocity = v + away * into;
+		}
 	}
 
 	void PushOut( Vector3 other )
