@@ -74,7 +74,7 @@ public static class Arsenal
 			return;
 		}
 		// as in the game: the fire sound once as the beam starts, then the hum loops for as long as the trigger is held
-		Effects.Play( game, sound, at );
+		Effects.Play( game, sound, owner );
 		Buzz[owner.Id] = new Hum { Handle = Effects.Play( game, "sound/weapons/lightning/lg_hum.wav", at, loop: true ), Until = RealTime.Now + 0.15f, At = at, Game = game };
 		_ = ReleaseBuzz( owner.Id );
 	}
@@ -107,7 +107,7 @@ public static class Arsenal
 			foreach ( var listener in Registry<Bot>.All ) listener.Hear( owner );
 
 		if ( weapon.Class == "weapon_lightning" ) Buzzing( game, weapon.FireSound, owner, eye );
-		else Effects.Play( game, weapon.FireSound, eye );
+		else Effects.Play( game, weapon.FireSound, owner );
 		var muzzle = eye + aim * 24 + Vector3.Cross( aim, Vector3.Up ).Normal * 8 + Vector3.Down * 8;
 		if ( weapon.Range != Gauntlet.Range ) Effects.Light( muzzle, WeaponFx.FlashColour( weapon ) * 2, 140, 0.06f );
 
@@ -162,17 +162,27 @@ public static class Arsenal
 					break;
 				case "weapon_lightning":
 				{
-					// lightningBolt: two untinted layers of lightning3, each scrolling and flickering at its own rate
-					var a = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, new Color( 0.9f, 1.1f, 1.8f ), 5, 0.06f, 64 ).GetComponent<Q3Effect>();
+					// lightningBolt: two untinted layers of lightning3, each scrolling and flickering at its own rate, 8 wide (RB_SurfaceLightningBolt)
+					var a = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, Color.White, 8, 0.06f, 64 ).GetComponent<Q3Effect>();
 					a.Scroll = -5;
 					a.Flicker = new Vector3( 1, 0.5f, 7.1f );
-					var b = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, new Color( 0.9f, 1.1f, 1.8f ), 5, 0.06f, 96 ).GetComponent<Q3Effect>();
+					var b = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, Color.White, 8, 0.06f, 96 ).GetComponent<Q3Effect>();
 					b.Scroll = 7.2f;
 					b.Flicker = new Vector3( 1, 0.8f, 8.1f );
+					// the game draws the bolt additive and overbright, so it blooms: a soft blue halo along it, and the
+					// lightning flash's light at the muzzle (weaponInfo flashDlightColor 0.6 0.6 1)
+					Effects.Glow( muzzle, end, new Color( 0.35f, 0.45f, 1f ) * 0.6f, 20, 0.06f );
+					Effects.Light( muzzle, new Color( 0.6f, 0.6f, 1 ) * 2, 200, 0.06f );
 				}
 					break;
-				case "weapon_machinegun" or "weapon_shotgun" when weapon.Pellets == 1 || i < 3:
-					Effects.Beam( muzzle, end, new Color( 1, 0.8f, 0.4f ) * 0.5f, 0.6f, 0.05f );
+				// CG_Bullet: four shots in ten draw a tracer (cg_tracerChance 0.4), a 100 unit streak of gfx/misc/tracer, one
+				// unit wide, at a random point on the way, for one frame; the shotgun's pellets draw none
+				case "weapon_machinegun" when Sandbox.Game.Random.Float() < 0.4f && (end - muzzle).Length > 100:
+				{
+					var along = (end - muzzle).Normal;
+					var from = muzzle + along * Sandbox.Game.Random.Float( 0, (end - muzzle).Length - 100 );
+					Effects.Beam( game, "gfx/misc/tracer2", from, from + along * 100, Color.White, 1, 0.02f, 100 );
+				}
 					break;
 			}
 

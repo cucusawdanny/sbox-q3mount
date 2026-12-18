@@ -118,6 +118,18 @@ public static class Effects
 		return Sandbox.Sound.Play( sound, at );
 	}
 
+	/// <summary>A sound that moves with what made it (a weapon's report stays with the shooter, as an entity sound in the game).</summary>
+	internal static SoundHandle Play( string game, string path, GameObject follow, bool loop = false )
+	{
+		var handle = Play( game, path, follow.WorldPosition, loop );
+		if ( handle is not null && follow.IsValid() )
+		{
+			handle.Parent = follow;
+			handle.FollowParent = true;
+		}
+		return handle;
+	}
+
 	internal static SoundHandle Play( string game, string path, Vector3 at, bool loop = false )
 	{
 		if ( path is null ) return null;
@@ -275,11 +287,74 @@ public static class Effects
 			var model = Model.Load( data.ResourcePath( $"models/gibs/{part}.md3", ".vmdl" ) );
 			if ( model is null || model.IsError ) continue;
 
-			var go = Make( "gib", at + Vector3.Random * 12, 6 );
+			// LE_FRAGMENT: five to eight seconds, the last one spent sinking into the floor
+			var go = Make( "gib", at + Vector3.Random * 12, 5 + Sandbox.Game.Random.Float( 0, 3 ) );
 			go.AddComponent<ModelRenderer>().Model = model;
-			go.AddComponent<Q3Gib>().Velocity = Vector3.Random.WithZ( 0 ) * 220 + Vector3.Up * Sandbox.Game.Random.Float( 150, 420 );
+			var gib = go.AddComponent<Q3Gib>();
+			gib.Velocity = Vector3.Random.WithZ( 0 ) * 220 + Vector3.Up * Sandbox.Game.Random.Float( 150, 420 );
+			gib.Game = game;
 		}
+		// the burst of blood where the body was (CG_GibPlayer starts with a blood explosion)
+		for ( int i = 0; i < 4; i++ ) Blood( game, at + Vector3.Random * 16, 32 );
 		if ( data.PositionalSound( "sound/player/gibsplt1.wav" ) is { } sound ) Emit( sound, at );
+	}
+
+	/// <summary>The game's blood explosion (CG_Bleed): a short red sprite animation, blood201 to blood205.</summary>
+	public static void Blood( string game, Vector3 at, float size = 20 )
+	{
+		if ( !Q3Settings.Gibs || GameData.Find( game ) is not { } data ) return;
+		var frames = new List<Texture>();
+		for ( int i = 1; i <= 5; i++ ) if ( Picture( data, $"models/weaphits/blood20{i}" ) is { } f ) frames.Add( f );
+		if ( frames.Count == 0 ) return;
+		var go = Make( "blood", at, 0.5f );
+		var sprite = go.AddComponent<SpriteRenderer>();
+		sprite.Sprite = SpriteOf( frames[0] );
+		sprite.Size = size;
+		sprite.Lighting = false;
+		go.GetComponent<Q3Effect>().Frames = frames.Select( SpriteOf ).ToArray();
+	}
+
+	/// <summary>A puff of the trail a flying gib leaves (bloodTrail, gfx/damage/blood_spurt), drifting down and fading.</summary>
+	public static void BloodTrail( string game, Vector3 at )
+	{
+		if ( GameData.Find( game ) is not { } data || Picture( data, "gfx/damage/blood_spurt" ) is not { } picture ) return;
+		var go = Make( "blood trail", at, 2f );
+		var sprite = go.AddComponent<SpriteRenderer>();
+		sprite.Sprite = SpriteOf( picture );
+		sprite.Size = 8;
+		sprite.Lighting = false;
+		go.GetComponent<Q3Effect>().Fade = 1;
+	}
+
+	/// <summary>A blood stain where a gib lands (bloodMark, gfx/damage/blood_stain).</summary>
+	public static void BloodMark( string game, Vector3 at, Vector3 normal )
+	{
+		// bloodMark subtracts its colour from the wall (GL_ZERO, GL_ONE_MINUS_SRC_COLOR); our mark materials cannot yet,
+		// and drawn as they are the stains were black squares: off until they can
+		return;
+		if ( !Q3Settings.Marks || GameData.Find( game ) is not { } data || Picture( data, "gfx/damage/blood_stain" ) is not { } picture ) return;
+		var key = $"{data.Dir}/gfx/damage/blood_stain";
+		if ( !Marks.TryGetValue( key, out var model ) || model.IsError )
+			Marks[key] = model = Quad( MarkMaterial( key, picture, false ) );
+		var go = Make( "mark", at + normal * 0.3f, 10 );
+		go.WorldRotation = Rotation.LookAt( normal ) * Rotation.FromRoll( Sandbox.Game.Random.Float( 0, 360 ) );
+		go.WorldScale = Sandbox.Game.Random.Float( 16, 24 );
+		go.AddComponent<ModelRenderer>().Model = model;
+		Marked.Enqueue( go );
+	}
+
+	/// <summary>
+	/// A body appearing at a spawn point (EV_PLAYER_TELEPORT_IN): the teleport sound and the game's spawn effect, the
+	/// models/misc/telep model drawn for half a second.
+	/// </summary>
+	public static void TeleportIn( string game, Vector3 feet )
+	{
+		if ( GameData.Find( game ) is not { } data ) return;
+		Play( game, "sound/world/telein.wav", feet );
+		// the spawn model (telep.md3) needs its additive teleportEffect shader; drawn opaque it hid the body as an orange
+		// column, so only the flash for now
+		var go = Make( "teleport", feet, 0.5f );
+		Light( feet + Vector3.Up * 32, new Color( 0.6f, 0.6f, 1f ) * 2, 160, 0.4f );
 	}
 
 	/// <summary>The animation of a missile going off.</summary>
@@ -325,6 +400,24 @@ public static class Effects
 public sealed class Q3Gib : Component
 {
 	public Vector3 Velocity { get; set; }
+	public string Game { get; set; }
+	TimeUntil _nextTrail;
+	int _marks;
+	TimeSince _age;
+	float _sunk;
+
+	protected override void OnStart() => _age = 0;
+
+	/// <summary>CG_AddFragment: in its last second (SINK_TIME) a gib sinks 16 units into the ground before it goes.</summary>
+	protected override void OnUpdate()
+	{
+		if ( GetComponent<Q3Effect>() is not { } fx ) return;
+		float left = fx.Life - _age;
+		if ( left >= 1 ) return;
+		float sink = (1 - MathF.Max( 0, left )) * 16;
+		WorldPosition -= Vector3.Up * (sink - _sunk);
+		_sunk = sink;
+	}
 
 	protected override void OnFixedUpdate()
 	{
@@ -332,8 +425,15 @@ public sealed class Q3Gib : Component
 		Velocity += Vector3.Down * 800 * Time.Delta;
 		var next = WorldPosition + Velocity * Time.Delta;
 		var hit = Scene.Trace.Ray( WorldPosition, next ).WithoutTags( "npc", "trigger", "missile", "player" ).Run();
+		// a trail of blood while it flies (LEF_PUFF_DONT_SCALE bloodTrail every 50 ms) and a stain where it hits
+		if ( Game is not null && _nextTrail && Velocity.Length > 60 )
+		{
+			_nextTrail = 0.05f;
+			Effects.BloodTrail( Game, WorldPosition );
+		}
 		if ( hit.Hit )
 		{
+			if ( Game is not null && _marks++ < 2 ) Effects.BloodMark( Game, hit.HitPosition, hit.Normal );
 			Velocity = Vector3.Reflect( Velocity, hit.Normal ) * 0.4f;
 			if ( Velocity.Length < 60 && hit.Normal.z > 0.7f ) Velocity = Vector3.Zero;
 			next = hit.HitPosition + hit.Normal * 2;

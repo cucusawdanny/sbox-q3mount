@@ -175,7 +175,7 @@ public sealed class Q3PlayerModel : Component, Component.IDamageable.IEvents
 		}
 
 		Voice( $"death{Sandbox.Game.Random.Int( 1, 3 )}" );
-		Corpse.Leave( animator, _renderer, at, _body.WorldRotation, health );
+		Corpse.Leave( animator, _renderer, at - Vector3.Up * Bot.OriginHeight, _body.WorldRotation, health );
 	}
 
 	protected override void OnDestroy() => Remove();

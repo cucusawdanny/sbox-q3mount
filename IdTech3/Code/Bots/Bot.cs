@@ -281,6 +281,8 @@ public sealed partial class Bot : Component, Component.IDamageable
 
 		float amount = damage.Damage * Q3Settings.DamageScale;
 		if ( Powered( "item_enviro" ) ) amount *= 0.5f;
+		// a hit draws blood where it struck (CG_Bleed)
+		if ( amount > 0 ) Effects.Blood( Game, damage.Position != Vector3.Zero ? damage.Position : Origin + Vector3.Random * 8 );
 		// armor takes two thirds
 		float saved = MathF.Min( Armor, amount * 0.66f );
 		Armor -= saved;
@@ -312,7 +314,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 			// the body stays where it fell, apart from the bot, which comes back at its respawn
 			if ( GetComponent<BotAnimator>() is { } animator && GetComponentInChildren<ModelRenderer>() is { } renderer )
 			{
-				_corpse = Corpse.Leave( animator, renderer, Origin, WorldRotation, Health );
+				_corpse = Corpse.Leave( animator, renderer, WorldPosition, WorldRotation, Health );
 				ShowBody( false );
 			}
 		}
@@ -362,14 +364,14 @@ public sealed partial class Bot : Component, Component.IDamageable
 
 	void Respawn()
 	{
-		if ( _gibbed )
-		{
-			_gibbed = false;
-			ShowBody( true );
-		}
+		// the body was hidden when the corpse took its place, or when it burst
+		_gibbed = false;
+		ShowBody( true );
 		var spawns = Scene.GetAllComponents<SpawnPoint>().ToArray();
 		if ( spawns.Length > 0 ) WorldPosition = Sandbox.Game.Random.FromArray( spawns ).WorldPosition;
 		Transform.ClearInterpolation();
+		Effects.TeleportIn( Game, WorldPosition );
+		Telefrag();
 		Health = 125;
 		Armor = 0;
 		_weapons.Clear();
@@ -700,10 +702,12 @@ public sealed partial class Bot : Component, Component.IDamageable
 		NearbyGoal();
 		var before = WorldPosition;
 		Move( Time.Delta * (Powered( "item_haste" ) ? 1.3f : 1) );
+		Separate();
 		Velocity = (WorldPosition - before) / Time.Delta;
 		Collect();
 		Footsteps();
 		if ( Aggressive ) Fight();
+		Hop();
 	}
 
 	TimeSince _lost;
@@ -1011,7 +1015,91 @@ public sealed partial class Bot : Component, Component.IDamageable
 	// In the game another player's body is drawn between the server's snapshots, so a staircase reads as a slope.
 	// Here the drawn body follows the origin's height closely while walking (never more than MAX_STEP_CHANGE, 32, behind),
 	// and exactly in the air, on movers and when teleported.
-	const float MaxStepChange = 32, StepFollow = 0.06f;
+	const float MaxStepChange = 32, StepFollow = 0.1f;
+	float _offEdge;
+	float _hopZ, _hopSpeed;
+	TimeUntil _nextHop;
+
+	/// <summary>
+	/// As BotAttackMove: about once a second in a fight a bot jumps, with the character's CHARACTERISTIC_JUMPER as the
+	/// chance; a jump leaves the ground at the game's JUMP_VELOCITY of 270 and falls back under gravity.
+	/// </summary>
+	void Hop()
+	{
+		if ( _hopZ > 0 || _hopSpeed > 0 )
+		{
+			_hopSpeed -= Gravity * Time.Delta;
+			_hopZ = MathF.Max( 0, _hopZ + _hopSpeed * Time.Delta );
+			if ( _hopZ <= 0 ) _hopSpeed = 0;
+		}
+		else if ( !_dead && Dodging && _nextHop )
+		{
+			_nextHop = 1;
+			if ( Sandbox.Game.Random.Float() < Trait( "CHARACTERISTIC_JUMPER", 0 ) ) _hopSpeed = 270;
+		}
+		foreach ( var child in GameObject.Children )
+			if ( child.Name is "Collider" ) child.LocalPosition = child.LocalPosition.WithZ( _hopZ );
+	}
+
+	/// <summary>
+	/// Bodies are solid to each other, as player boxes are in the game (32 wide, 56 high): a bot that walked into another
+	/// one, or into a player, is pushed back out to the box's edge.
+	/// </summary>
+	void Separate()
+	{
+		if ( _dead ) return;
+		foreach ( var other in Registry<Bot>.All )
+		{
+			if ( other == this || !other.Alive ) continue;
+			PushOut( other.WorldPosition );
+		}
+		foreach ( var player in Scene.GetAllComponents<PlayerController>() )
+			PushOut( player.WorldPosition );
+	}
+
+	void PushOut( Vector3 other )
+	{
+		var gap = (WorldPosition - other).WithZ( 0 );
+		if ( MathF.Abs( WorldPosition.z - other.z ) >= 56 || gap.Length >= 32 ) return;
+		var away = gap.Length > 0.1f ? gap.Normal : Vector3.Cross( WorldRotation.Forward, Vector3.Up );
+		var to = other.WithZ( WorldPosition.z ) + away * 32;
+		var wall = Scene.Trace.Ray( Origin, to + Vector3.Up * OriginHeight ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile", "npc", "player" ).Run();
+		if ( !wall.Hit ) WorldPosition = to;
+	}
+
+	/// <summary>
+	/// G_KillBox: arriving at a spawn point or out of a teleporter kills whoever stands there (MOD_TELEFRAG, 100000 damage).
+	/// </summary>
+	void Telefrag()
+	{
+		foreach ( var other in Registry<Bot>.All.ToArray() )
+		{
+			if ( other == this || !other.Alive ) continue;
+			var d = other.WorldPosition - WorldPosition;
+			if ( d.WithZ( 0 ).Length < 32 && MathF.Abs( d.z ) < 56 )
+			{
+				((IDamageable)other).OnDamage( new DamageInfo( 100000, GameObject, GameObject ) { Tags = new TagSet { "telefrag" } } );
+				Match.Say( $"{other.DisplayName} was telefragged by {DisplayName}" );
+			}
+		}
+		foreach ( var player in Scene.GetAllComponents<PlayerController>().ToArray() )
+		{
+			var d = player.WorldPosition - WorldPosition;
+			if ( d.WithZ( 0 ).Length < 32 && MathF.Abs( d.z ) < 56 && player.Components.GetInAncestorsOrSelf<IDamageable>() is { } victim )
+			{
+				victim.OnDamage( new DamageInfo( 100000, GameObject, GameObject ) { Tags = new TagSet { "telefrag" } } );
+				Match.Say( $"Player was telefragged by {DisplayName}" );
+			}
+		}
+	}
+
+	/// <summary>Off the ground: falling, hopping, or on a jump, pad or rocket-jump step, or past a ledge's edge.</summary>
+	public bool InAir => _fallSpeed < -1 || _hopZ > 0 || (_steps is not null && _step < _steps.Count && (_steps[_step].Travel is AasTravel.Jump
+		or AasTravel.JumpPad or AasTravel.BarrierJump or AasTravel.WaterJump or AasTravel.RocketJump || (_steps[_step].Travel == AasTravel.WalkOffLedge && _offEdge > 0)));
+
+	/// <summary>How high the bot is off the ground in a jump, for tests.</summary>
+	public float HopHeight => _hopZ;
+
 	float? _drawnZ;
 	GameObject _visual;
 
@@ -1022,10 +1110,10 @@ public sealed partial class Bot : Component, Component.IDamageable
 		if ( !_visual.IsValid() ) _visual = GameObject.Children.FirstOrDefault( c => c.Name == "Model" );
 		if ( !_visual.IsValid() ) return;
 		float z = WorldPosition.z;
-		bool walking = !_dead && _steps is not null && _step < _steps.Count && _steps[_step].Travel is AasTravel.Walk or AasTravel.Crouch;
+		bool walking = !_dead && !InAir; // any ground travel (a stair lifts the root 16 in one tick, so its speed said 'flying')
 		if ( !walking || _drawnZ is not { } drawn || MathF.Abs( z - drawn ) > MaxStepChange ) _drawnZ = z;
 		else _drawnZ = drawn + (z - drawn) * (1 - MathF.Exp( -Time.Delta / StepFollow ));
-		_visual.LocalPosition = Vector3.Up * (OriginHeight + _drawnZ.Value - z);
+		_visual.LocalPosition = Vector3.Up * (OriginHeight + _drawnZ.Value - z + _hopZ);
 	}
 
 	/// <summary>Walk the route for this long, spilling into the following steps.</summary>
@@ -1067,8 +1155,11 @@ public sealed partial class Bot : Component, Component.IDamageable
 				var position = _from + span * _progress;
 				if ( airborne && step.Travel != AasTravel.WalkOffLedge )
 				{
-					float apex = step.Travel is AasTravel.JumpPad or AasTravel.RocketJump ? 96 : 40;
-					position += Vector3.Up * (apex * 4 * _progress * (1 - _progress));
+					// a real throw under gravity: the upward speed that lands on the end point in the step's time
+					// (a fixed-height hump floated, then dropped in a straight line)
+					float t = _progress * duration;
+					float up = (span.z + 0.5f * Gravity * duration * duration) / duration;
+					position = _from + span.WithZ( 0 ) * _progress + Vector3.Up * (up * t - 0.5f * Gravity * t * t);
 				}
 				else if ( step.Travel is AasTravel.Walk or AasTravel.Crouch or AasTravel.WalkOffLedge )
 				{
@@ -1077,11 +1168,18 @@ public sealed partial class Bot : Component, Component.IDamageable
 					float reach = step.Travel == AasTravel.WalkOffLedge ? 20 + MathF.Max( 0, _from.z - position.z ) : 20;
 					var ground = Scene.Trace.Ray( position + Vector3.Up * reach, position - Vector3.Up * 64 )
 						.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "npc", "player", "missile" ).Run();
-					if ( ground.Hit && !ground.StartedSolid )
+					if ( step.Travel == AasTravel.WalkOffLedge )
 					{
-						float z = ground.HitPosition.z + OriginHeight;
-						position.z = step.Travel == AasTravel.WalkOffLedge ? MathF.Max( position.z, MathF.Min( z, _from.z ) ) : z;
+						// on the top while there is floor under it, then a fall under gravity from the edge
+						bool onTop = ground.Hit && !ground.StartedSolid && ground.HitPosition.z + OriginHeight >= _from.z - 2;
+						if ( onTop ) { _offEdge = 0; position.z = _from.z; }
+						else
+						{
+							_offEdge += delta;
+							position.z = MathF.Max( step.To.z, _from.z - 0.5f * Gravity * _offEdge * _offEdge );
+						}
 					}
+					else if ( ground.Hit && !ground.StartedSolid ) position.z = ground.HitPosition.z + OriginHeight;
 				}
 				Origin = position;
 				return;
@@ -1089,9 +1187,10 @@ public sealed partial class Bot : Component, Component.IDamageable
 
 			delta -= needed;
 			Origin = step.To;
-			if ( step.Travel == AasTravel.Teleport ) Transform.ClearInterpolation();
+			if ( step.Travel == AasTravel.Teleport ) { Transform.ClearInterpolation(); Telefrag(); }
 			_from = step.To;
 			_progress = 0;
+			_offEdge = 0;
 			if ( ++_step < _steps.Count ) continue;
 
 			// whether or not it got anything, it has seen this spot for now

@@ -3,7 +3,10 @@ namespace IdTech3;
 /// <summary>A bot with nothing under its feet falls, with the game's gravity, and is hurt by a hard landing.</summary>
 public sealed partial class Bot
 {
-	const float Gravity = 800;
+	/// <summary>
+	/// The scene's gravity, so bots fall like everything else in s&box (the game's g_gravity is 800, as the scene's usually is).
+	/// </summary>
+	float Gravity => Scene?.PhysicsWorld is { } world && world.Gravity.Length > 1 ? world.Gravity.Length : 800;
 
 	/// <summary>Bots fall when there is nothing under them (off only for tests).</summary>
 	public static bool Falls = true;
@@ -40,13 +43,16 @@ public sealed partial class Bot
 		if ( _deck.IsValid() ) WorldPosition = _deck.WorldPosition + _deckAt;
 
 		var feet = WorldPosition;
-		if ( _launched && Ground( feet + Vector3.Up * 8, feet + Vector3.Down * 8 ) is { Hit: true, StartedSolid: false } floor )
+		// a bot on the ground follows it down a step or a slope (STEPSIZE 18) rather than falling off each stair
+		float below = _fallSpeed >= -1 ? 18 : 8;
+		if ( _launched && Ground( feet + Vector3.Up * 8, feet + Vector3.Down * below ) is { Hit: true, StartedSolid: false } floor )
 		{
 			var platform = floor.GameObject?.Components.GetInAncestorsOrSelf<Bobbing>();
 			if ( platform is not null && platform != _deck ) { _deck = platform; _deckAt = WorldPosition - platform.WorldPosition; }
 			else if ( platform is null ) _deck = null;
 			_drift = Vector3.Zero;
 			if ( _fallSpeed < -1 ) Land();
+			else if ( floor.EndPosition.z < feet.z - 0.5f ) WorldPosition = WorldPosition.WithZ( floor.EndPosition.z );
 			_fallSpeed = 0;
 			return false;
 		}
@@ -95,6 +101,8 @@ public sealed partial class Bot
 		WorldRotation = Rotation.FromYaw( yaw );
 		_fallSpeed = 0;
 		_drift = Vector3.Zero;
+		Transform.ClearInterpolation();
+		Telefrag();
 	}
 
 	/// <summary>A jump pad threw it: through the air with that velocity until it lands.</summary>

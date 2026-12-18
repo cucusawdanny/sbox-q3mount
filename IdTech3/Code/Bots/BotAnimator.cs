@@ -137,7 +137,8 @@ public sealed class BotAnimator : Component
 		else
 		{
 			// in the air the legs play the jump once and hold it; on landing the landing plays once
-			bool falling = _velocity.z < -250 || (_velocity.z > 150 && moving);
+			// a bot says whether it is off the ground: on stairs its height jumps a step per tick, which read as a jump
+			bool falling = Components.Get<Bot>() is { } self ? self.InAir : _velocity.z < -250 || (_velocity.z > 150 && moving);
 			if ( falling ) { if ( !_air ) { _air = true; _airBack = back; restart = true; } }
 			else if ( _air ) { _air = false; _landAt = now; restart = true; }
 			if ( _air ) legsAnim = Has( _airBack ? LegsJumpB : LegsJump ) ? (_airBack ? LegsJumpB : LegsJump) : LegsRun;

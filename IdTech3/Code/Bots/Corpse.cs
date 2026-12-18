@@ -30,7 +30,7 @@ public sealed class Corpse : Component, Component.IDamageable
 		if ( _age > 5 ) WorldPosition -= Vector3.Up * 10 * Time.Delta;
 	}
 
-	/// <summary>A copy of a body in its death animation, where it fell.</summary>
+	/// <summary>A copy of a body in its death animation, where it fell; <paramref name="at"/> is the feet.</summary>
 	internal static GameObject Leave( BotAnimator animator, ModelRenderer from, Vector3 at, Rotation facing, float health )
 	{
 		var corpse = Effects.Make( "q3 corpse", at, 6.5f );
@@ -48,7 +48,7 @@ public sealed class Corpse : Component, Component.IDamageable
 		var hull = new GameObject( corpse, true, "Collider" );
 		var box = hull.AddComponent<BoxCollider>();
 		box.Scale = new Vector3( 30, 30, 16 );
-		box.Center = Vector3.Down * 16; // the root is at the body's origin, 24 above the feet
+		box.Center = Vector3.Up * 8; // the root is at the feet
 		var body = corpse.AddComponent<Corpse>();
 		body.Health = health;
 		body.Game = animator.Game;

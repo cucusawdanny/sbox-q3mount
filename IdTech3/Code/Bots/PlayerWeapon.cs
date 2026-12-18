@@ -50,7 +50,17 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 		var shooter = Holder?.GameObject ?? GameObject.Root;
 		_fired = 0;
 		_kick = weapon.Class is "weapon_gauntlet" or "weapon_lightning" ? 0.25f : 1;
-		Arsenal.Fire( Scene, weapon, shooter, aim.Position, aim.Forward, 1, Game );
+		// shots leave from the body's eye as in the game, even when the camera is behind it in third person: aimed at
+		// what the camera's crosshair is on
+		var start = aim.Position;
+		var forward = aim.Forward;
+		if ( shooter.GetComponent<PlayerController>() is { } body && (body.EyePosition - aim.Position).Length > 8 )
+		{
+			var target = Scene.Trace.Ray( aim.Position, aim.Position + aim.Forward * 8192 ).IgnoreGameObjectHierarchy( shooter ).Run().EndPosition;
+			start = body.EyePosition;
+			forward = (target - start).Normal;
+		}
+		Arsenal.Fire( Scene, weapon, shooter, start, forward, 1, Game );
 		if ( weapon.AmmoInventory is not null && Rounds <= 0 ) SwitchAway();
 	}
 
