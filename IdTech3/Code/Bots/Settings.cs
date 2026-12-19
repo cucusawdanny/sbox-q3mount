@@ -28,7 +28,7 @@ public static class Q3Settings
 	}
 
 	/// <summary>World units per Quake III unit (1 = Quake III's own size, 1.2 = the GMod addons'), from the next map.</summary>
-	public static float WorldScale => Math.Clamp( Number( "q3_world_scale", 1f ), 0.5f, 3f );
+	public static float WorldScale => Math.Clamp( Number( "q3_world_scale", 1.2f ), 0.5f, 3f );
 
 	/// <summary>Loudness of every sound of the game, 0 to 1 (its samples are mastered hot).</summary>
 	public static float Volume => Math.Clamp( Number( "q3_volume", 0.25f ), 0, 1 );

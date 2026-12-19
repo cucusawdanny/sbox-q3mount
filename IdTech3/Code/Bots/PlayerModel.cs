@@ -70,14 +70,15 @@ public sealed class Q3PlayerModel : Component, Component.IDamageable.IEvents
 			var s = Q3Scale.S;
 			pc.BodyHeight = 56 * s; pc.BodyRadius = 15 * s; pc.DuckedHeight = 40 * s; pc.EyeDistanceFromTop = 6 * s;
 			pc.RunSpeed = 320 * s; pc.WalkSpeed = 160 * s; pc.DuckedSpeed = 80 * s; pc.JumpSpeed = 270 * s;
-			if ( s != 1 && Scene.IsValid() ) { _gravity ??= Scene.PhysicsWorld.Gravity; Scene.PhysicsWorld.Gravity = Vector3.Down * Q3Scale.Gravity; }
+			// the controller falls at the world's gravity times its body's scale, and the world's gravity is the project's: scale the body
+			if ( Scene.IsValid() && pc.Body.IsValid() && Scene.PhysicsWorld.Gravity.Length > 1 ) { _gravity ??= Vector3.One * pc.Body.GravityScale; pc.Body.GravityScale = Q3Scale.Gravity / Scene.PhysicsWorld.Gravity.Length; }
 		}
 		else if ( _saved is not null )
 		{
 			pc.BodyHeight = _saved[0]; pc.BodyRadius = _saved[1]; pc.DuckedHeight = _saved[2]; pc.EyeDistanceFromTop = _saved[3];
 			pc.RunSpeed = _saved[4]; pc.WalkSpeed = _saved[5]; pc.DuckedSpeed = _saved[6]; pc.JumpSpeed = _saved[7];
 			_saved = null;
-			if ( _gravity is { } g && Scene.IsValid() ) Scene.PhysicsWorld.Gravity = g;
+			if ( _gravity is { } g && pc.Body.IsValid() ) pc.Body.GravityScale = g.x;
 			_gravity = null;
 		}
 	}
