@@ -168,10 +168,10 @@ public static class Arsenal
 					// the game draws four crossed strips of each layer, so the bolt's middle adds up to white: brighter
 					// layers, a little narrower (one strip facing the camera showed the whole wiggle)
 					var hot = new Color( 2.2f, 2.2f, 2.2f );
-					var a = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, hot, 6, 0.06f, 16 * 8 / 6f ).GetComponent<Q3Effect>();
+					var a = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, hot, 4, 0.06f, 16 * 8 / 4f ).GetComponent<Q3Effect>();
 					a.Scroll = -5;
 					a.Flicker = new Vector3( 1, 0.5f, 7.1f );
-					var b = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, hot, 6, 0.06f, 24.6f * 8 / 6f ).GetComponent<Q3Effect>();
+					var b = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, hot, 4, 0.06f, 24.6f * 8 / 4f ).GetComponent<Q3Effect>();
 					b.Scroll = 7.2f;
 					b.Flicker = new Vector3( 1, 0.8f, 8.1f );
 					// the overbright bolt blooms blue around its white middle in the game: the same picture, wider and dim

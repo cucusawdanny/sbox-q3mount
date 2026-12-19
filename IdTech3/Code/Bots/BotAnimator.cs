@@ -65,6 +65,21 @@ public sealed class BotAnimator : Component
 
 	public void Revive() => _death = -1;
 
+	string _ownSkin;
+
+	/// <summary>
+	/// A team's colours (the model's red or blue skin, as the game puts on team players), or null for the bot's own skin.
+	/// </summary>
+	public void Team( string colour )
+	{
+		_ownSkin ??= _skin ?? "";
+		var wanted = string.IsNullOrEmpty( colour ) ? _ownSkin : colour;
+		if ( wanted == (_skin ?? "") ) return;
+		_skin = wanted;
+		if ( _renderer.IsValid() && !string.IsNullOrEmpty( _skin ) ) _renderer.MaterialGroup = _skin;
+		if ( _upper.IsValid() && !string.IsNullOrEmpty( _skin ) ) _upper.MaterialGroup = _skin;
+	}
+
 	protected override void OnStart()
 	{
 		_renderer = GetComponentInChildren<ModelRenderer>();

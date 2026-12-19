@@ -115,7 +115,7 @@ public sealed partial class Bot
 		bool onPad = _steps is not null && _step < _steps.Count && _steps[_step].Travel == IdTech3.Formats.AasTravel.JumpPad;
 		if ( (Travelling && !onPad) || !_launched ) return;
 		// a place it was sent to (not an item it chose) is gone on to after landing
-		_resume = onPad && _goal < 0 ? _steps[^1].To : null;
+		_resume = onPad && _goal < 0 ? _sentTo : null;
 		Stop();
 		_fallSpeed = velocity.z;
 		_drift = velocity.WithZ( 0 );

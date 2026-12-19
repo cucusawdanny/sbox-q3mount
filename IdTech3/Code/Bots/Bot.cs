@@ -657,6 +657,8 @@ public sealed partial class Bot : Component, Component.IDamageable
 		_planner ??= CreatePlanner();
 		Settle();
 		if ( _router?.Route( Origin, target, CanRocketJump ) is not { } path ) return null;
+		// a place the pad's flight itself passes is not gone back to after landing (it would fly the pad again)
+		_sentTo = path.Steps.Count > 0 && path.Steps[^1].Travel == AasTravel.JumpPad ? null : target;
 		_steps = path.Steps;
 		_goal = -1;
 		_step = 0;
@@ -699,13 +701,15 @@ public sealed partial class Bot : Component, Component.IDamageable
 		}
 
 		if ( Match.Teams && Team == 0 ) Team = Match.Balance();
+		GetComponent<BotAnimator>()?.Team( !Match.Teams ? null : Team == Q3Match.Red ? "red" : Team == Q3Match.Blue ? "blue" : null );
 		if ( Roam ) Objective();
 
 		if ( _steps is null )
 		{
 			Velocity = Vector3.Zero;
 			if ( Fall() ) { Collect(); return; }
-			if ( _resume is { } resume ) { _resume = null; GoTo( resume ); }
+			// on to where it was sent, unless the flight already took it there (an item hanging in the pad's throw)
+			if ( _resume is { } resume ) { _resume = null; if ( (resume - WorldPosition).WithZ( 0 ).Length > 48 ) GoTo( resume ); }
 			Collect();
 			if ( Aggressive ) Fight();
 			if ( !Roam || Dodging || _staying || !_think || CampNow() ) return;
@@ -736,7 +740,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	}
 
 	TimeSince _lost;
-	Vector3? _resume;
+	Vector3? _resume, _sentTo;
 
 	/// <summary>Carrying a rocket launcher with the health to spend on a jump.</summary>
 	public bool CanRocketJump => Has( "weapon_rocketlauncher" ) && Health > 60;
@@ -1323,7 +1327,10 @@ public sealed class ItemBob : Component
 	/// <summary>Quake III draws an item bobbing and turning, a weapon half as big again and turning about its middle.</summary>
 	public static GameObject Attach( GameObject spot, GameData game, string className, string model )
 	{
-		if ( game is null || model is null || !game.Fs.Exists( model ) ) return null;
+		if ( game is null || model is null ) return null;
+		// Some maps name the ring as the item's model: the main model is the one without "_ring".
+		if ( model.EndsWith( "_ring.md3" ) && game.Fs.Exists( model.Replace( "_ring.md3", ".md3" ) ) ) model = model.Replace( "_ring.md3", ".md3" );
+		if ( !game.Fs.Exists( model ) ) return null;
 		var main = Model.Load( game.FileResourcePath( model, ".vmdl" ) );
 		if ( main is null or { IsError: true } ) return null;
 
@@ -1348,6 +1355,7 @@ public sealed class ItemBob : Component
 
 	protected override void OnUpdate()
 	{
+		if ( _seed <= 0 ) _seed = 0.005f + (MathF.Abs( WorldPosition.x * 7 + WorldPosition.y * 13 ) % 100) * 0.00001f;
 		float ms = Time.Now * 1000;
 		var spin = Rotation.FromYaw( ms % 2048 * 360 / 2048 );
 		LocalRotation = spin;
