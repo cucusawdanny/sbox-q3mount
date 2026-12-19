@@ -117,6 +117,8 @@ public sealed class ShaderDef
 
 	public bool IsSky;
 	public string SkyFarBox;
+	/// <summary>A sky with no box drawn plain black (blacksky): nothing behind it to show.</summary>
+	public bool IsBlackSky => IsSky && SkyFarBox is null && Stages.TrueForAll( st => st.Maps.TrueForAll( m => m.Contains( "colors/black", System.StringComparison.OrdinalIgnoreCase ) ) );
 	public string SkyNearBox;
 	public float CloudHeight = 128;
 

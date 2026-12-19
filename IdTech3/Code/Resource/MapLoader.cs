@@ -238,6 +238,8 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 			skybox.SkyMaterial = Material.Load( skyMaterial );
 		}
 
+		if ( sky is not null && sky.IsBlackSky ) world.AddComponent<Q3BlackSky>();
+
 		// ambient from the light grid average
 		if ( _bsp.LightGrid?.Cells is { } cells && cells.Length >= 8 )
 		{

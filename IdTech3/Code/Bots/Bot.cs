@@ -1313,7 +1313,6 @@ public sealed class ItemBob : Component
 		["item_health"] = "models/powerups/health/medium_sphere.md3",
 		["item_health_large"] = "models/powerups/health/large_sphere.md3",
 		["item_health_mega"] = "models/powerups/health/mega_sphere.md3",
-		["item_armor_shard"] = "models/powerups/armor/shard_sphere.md3",
 		["item_quad"] = "models/powerups/instant/quad_ring.md3",
 		["item_haste"] = "models/powerups/instant/haste_ring.md3",
 		["item_regen"] = "models/powerups/instant/regen_ring.md3",

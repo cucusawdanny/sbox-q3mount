@@ -80,6 +80,9 @@ public static class MaterialBuilder
 		if ( IsInvisible( def ) ) return null;
 
 		bool sky = def?.IsSky == true;
+		// a sky with no box and nothing drawn on it (blacksky): left undrawn, the camera clears to black behind it. Drawn,
+		// it painted over every blended surface in front of it (health spheres, the teleporter's glow)
+		if ( sky && def.IsBlackSky ) return null;
 		var stages = sky ? def.Stages.Select( s => s.Clone() ).ToList() : ResolveStages( game, def, req.ShaderName, req.Mode );
 		if ( !sky && stages.Count == 0 ) return null;
 
