@@ -117,7 +117,10 @@ public sealed partial class Bot
 		bool onPad = _steps is not null && _step < _steps.Count && _steps[_step].Travel == IdTech3.Formats.AasTravel.JumpPad;
 		if ( (Travelling && !onPad) || !_launched ) return;
 		// a place it was sent to (not an item it chose) is gone on to after landing
-		_resume = onPad && _goal < 0 ? _sentTo : null;
+		// (unless this flight is the route's last leg: what it was sent to is taken on the arc). A route needing two
+		// flights (q3dm17's decks) had the rest of its steps dropped here and stood where it landed
+		bool lastLeg = onPad && _step >= _steps.Count - 1;
+		_resume = onPad && _goal < 0 && !lastLeg ? _sentTo : null;
 		Stop();
 		_fallSpeed = velocity.z;
 		_drift = velocity.WithZ( 0 );

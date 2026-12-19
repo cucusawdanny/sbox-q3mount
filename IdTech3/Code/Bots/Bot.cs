@@ -659,7 +659,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		Settle();
 		if ( _router?.Route( Origin, target, CanRocketJump ) is not { } path ) return null;
 		// a place the pad's flight itself passes is not gone back to after landing (it would fly the pad again)
-		_sentTo = path.Steps.Count > 0 && path.Steps[^1].Travel == AasTravel.JumpPad ? null : target;
+		_sentTo = target;
 		_steps = path.Steps;
 		_goal = -1;
 		_step = 0;
