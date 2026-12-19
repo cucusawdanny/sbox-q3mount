@@ -4,7 +4,8 @@ namespace IdTech3.Formats;
 public static class AasRoute
 {
 	/// <summary>Running speed is 320 units a second, so one unit costs about 0.31 hundredths.</summary>
-	const float CostPerUnit = 100f / 320f;
+	/// (At a world scale the units are bigger and the speed with them.)
+	static float CostPerUnit => 100f / (320f * Q3Scale.S);
 
 	/// <summary>Links any bot can follow without weapon tricks.</summary>
 	public static bool Basic( AasTravel travel ) => travel is not (AasTravel.Invalid or AasTravel.RocketJump

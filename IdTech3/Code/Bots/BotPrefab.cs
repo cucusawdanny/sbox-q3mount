@@ -1,3 +1,4 @@
+using static IdTech3.Q3Scale;
 using IdTech3.Formats;
 
 namespace IdTech3;
@@ -78,8 +79,8 @@ sealed class BotPrefab( GameData game, string name, string model, string script 
 			// the game's player box: 30 by 30, 56 tall from the feet (a 15 radius capsule was up to a third
 			// smaller a target than the bots of the game shoot at)
 			var box = hull.AddComponent<BoxCollider>();
-			box.Scale = new Vector3( 30, 30, 56 );
-			box.Center = Vector3.Up * 28;
+			box.Scale = U( new Vector3( 30, 30, 56 ) );
+			box.Center = Vector3.Up * U( 28 );
 
 			var animator = go.AddComponent<BotAnimator>();
 			animator.Game = game.Key;

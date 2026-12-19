@@ -1,10 +1,12 @@
+using static IdTech3.Q3Scale;
 namespace IdTech3;
 
 /// <summary>A rocket, grenade, plasma ball or BFG shot in flight.</summary>
 [Title( "idTech3 Missile" ), Category( "idTech3" ), Icon( "rocket_launch" )]
 public sealed class Missile : Component
 {
-	const float Gravity = 800, Fuse = 2.5f, Lifetime = 10;
+	const float Fuse = 2.5f, Lifetime = 10;
+	static float Gravity => Q3Scale.Gravity;
 
 	public Q3Weapon Weapon { get; set; }
 	public GameObject Owner { get; set; }
@@ -32,7 +34,7 @@ public sealed class Missile : Component
 		{
 			var light = GameObject.AddComponent<PointLight>();
 			light.LightColor = colour * 1.5f;
-			light.Radius = radius;
+			light.Radius = U( radius );
 			light.Shadows = false;
 		}
 
@@ -41,7 +43,7 @@ public sealed class Missile : Component
 		{
 			var sprite = GameObject.AddComponent<SpriteRenderer>();
 			sprite.Sprite = Effects.SpriteOf( ball );
-			sprite.Size = 22;
+			sprite.Size = U( 22 );
 			sprite.Additive = true;
 			sprite.Lighting = false;
 			sprite.Shadows = false;
@@ -70,13 +72,13 @@ public sealed class Missile : Component
 			var victim = hit.GameObject?.Components.GetInAncestorsOrSelf<IDamageable>();
 			if ( victim is not null || !Weapon.Lobbed )
 			{
-				Explode( hit.HitPosition - Velocity.Normal * 4, victim );
+				Explode( hit.HitPosition - Velocity.Normal * U( 4 ), victim );
 				return;
 			}
 			// grenades bounce off the world
 			Velocity = Vector3.Reflect( Velocity, hit.Normal ) * 0.65f;
-			WorldPosition = hit.HitPosition + hit.Normal * 2;
-			if ( Velocity.Length > 120 ) Effects.Play( Game, Sandbox.Game.Random.Int( 0, 1 ) == 0 ? "sound/weapons/grenade/hgrenb1a.wav" : "sound/weapons/grenade/hgrenb2a.wav", WorldPosition );
+			WorldPosition = hit.HitPosition + hit.Normal * U( 2 );
+			if ( Velocity.Length > U( 120 ) ) Effects.Play( Game, Sandbox.Game.Random.Int( 0, 1 ) == 0 ? "sound/weapons/grenade/hgrenb1a.wav" : "sound/weapons/grenade/hgrenb2a.wav", WorldPosition );
 		}
 		else
 		{
@@ -96,7 +98,7 @@ public sealed class Missile : Component
 		if ( clear && Weapon.Class is "weapon_rocketlauncher" or "weapon_grenadelauncher" && _puff > (Weapon.Lobbed ? 0.08f : 0.05f) )
 		{
 			_puff = 0;
-			WeaponFx.Smoke( Game, WorldPosition - Velocity.Normal * 14, 6, 22, 0.8f, Weapon.Lobbed ? 0.2f : 0.3f, Vector3.Up * 8 );
+			WeaponFx.Smoke( Game, WorldPosition - Velocity.Normal * U( 14 ), 6, 22, 0.8f, Weapon.Lobbed ? 0.2f : 0.3f, Vector3.Up * 8 );
 		}
 
 		if ( FlySound is { } path && (_flying is null || !_flying.IsPlaying) ) _flying = Effects.Play( Game, path, WorldPosition );
@@ -111,7 +113,7 @@ public sealed class Missile : Component
 		Effects.Explosion( Game, Weapon, at );
 		if ( direct is null && Velocity.LengthSquared > 1 )
 		{
-			var ahead = Velocity.Normal * 24;
+			var ahead = Velocity.Normal * U( 24 );
 			var wall = Scene.Trace.Ray( at - ahead, at + ahead ).WithoutTags( "trigger", "missile", "npc", "player" ).Run();
 			if ( wall.Hit && !wall.StartedSolid ) Effects.Mark( Game, Weapon, wall.HitPosition, wall.Normal );
 		}
@@ -121,7 +123,7 @@ public sealed class Missile : Component
 			foreach ( var bot in Registry<Bot>.All )
 			{
 				if ( (IDamageable)bot == direct || !bot.Alive ) continue;
-				var centre = bot.WorldPosition + Vector3.Up * 28;
+				var centre = bot.WorldPosition + Vector3.Up * U( 28 );
 				float distance = ToBox( bot.WorldPosition, at );
 				if ( distance >= Weapon.SplashRadius ) continue;
 				if ( Scene.Trace.Ray( at, centre ).WithoutTags( "trigger", "npc", "missile", "playerclip" ).Run().Hit ) continue;
@@ -139,7 +141,7 @@ public sealed class Missile : Component
 			foreach ( var corpse in Scene.GetAllComponents<Corpse>().ToArray() )
 			{
 				if ( (IDamageable)corpse == direct ) continue;
-				float distance = (corpse.WorldPosition + Vector3.Down * 16 - at).Length;
+				float distance = (corpse.WorldPosition + Vector3.Down * U( 16 ) - at).Length;
 				if ( distance >= Weapon.SplashRadius ) continue;
 				((IDamageable)corpse).OnDamage( new DamageInfo( Weapon.SplashDamage * Scale * (1 - distance / Weapon.SplashRadius), attacker, GameObject ) );
 			}
@@ -150,7 +152,7 @@ public sealed class Missile : Component
 		{
 			foreach ( var player in Scene.GetAllComponents<PlayerController>().ToArray() )
 			{
-				var centre = player.WorldPosition + Vector3.Up * 36;
+				var centre = player.WorldPosition + Vector3.Up * U( 36 );
 				float distance = ToBox( player.WorldPosition, at );
 				if ( distance >= Weapon.SplashRadius ) continue;
 				float points = Weapon.SplashDamage * Scale * (1 - distance / Weapon.SplashRadius);
@@ -171,8 +173,8 @@ public sealed class Missile : Component
 	/// </summary>
 	internal static float ToBox( Vector3 feet, Vector3 at )
 	{
-		var min = feet + new Vector3( -15, -15, 0 );
-		var max = feet + new Vector3( 15, 15, 56 );
+		var min = feet + U( new Vector3( -15, -15, 0 ) );
+		var max = feet + U( new Vector3( 15, 15, 56 ) );
 		var nearest = new Vector3( Math.Clamp( at.x, min.x, max.x ), Math.Clamp( at.y, min.y, max.y ), Math.Clamp( at.z, min.z, max.z ) );
 		return (nearest - at).Length;
 	}

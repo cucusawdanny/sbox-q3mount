@@ -1,3 +1,4 @@
+using static IdTech3.Q3Scale;
 using IdTech3.Formats;
 
 namespace IdTech3;
@@ -12,7 +13,7 @@ public sealed class BotMap : Component
 	AasFile _aas;
 
 	public AasFile Navigation => _aas ??= !string.IsNullOrEmpty( NavigationFile ) && GameData.Find( Game ) is { } game
-		? AasFile.Load( game.Read( NavigationFile ) ) : null;
+		? AasFile.Load( game.Read( NavigationFile ), game.WorldScale ) : null;
 
 	/// <summary>Use the generated navigation mesh even when the map has an .aas file.</summary>
 	[Property] public bool ForceNavMesh { get; set; }
@@ -29,18 +30,18 @@ public sealed class BotMap : Component
 		{
 			var mesh = Scene.NavMesh;
 			mesh.IsEnabled = true;
-			mesh.AgentRadius = 15;
-			mesh.AgentHeight = 56;
-			mesh.AgentStepSize = 18;
+			mesh.AgentRadius = U( 15 );
+			mesh.AgentHeight = U( 56 );
+			mesh.AgentStepSize = U( 18 );
 			mesh.AgentMaxSlope = 46;
 			mesh.GenerateLinks = true;
 
 			// doors open for bots, so they must not cut the mesh in two
 			foreach ( var door in Scene.GetAllComponents<Mover>().Where( m => m.Kind != MoverKind.Plat ) ) door.GameObject.Tags.Add( "nav_ignore" );
 			mesh.ExcludedBodies.Add( "nav_ignore" );
-			mesh.AgentMaxDrop = 512;
-			mesh.AgentMaxJumpHeight = 48;
-			mesh.AgentMaxJumpDistance = 128;
+			mesh.AgentMaxDrop = U( 512 );
+			mesh.AgentMaxJumpHeight = U( 48 );
+			mesh.AgentMaxJumpDistance = U( 128 );
 			_mesh = mesh.Generate( Scene.PhysicsWorld );
 		}
 		return _mesh.IsCompleted ? _meshRouter ??= new NavMeshRouter( Scene ) : null;
@@ -54,15 +55,15 @@ public sealed class BotMap : Component
 [Title( "idTech3 Bot" ), Category( "idTech3" ), Icon( "smart_toy" )]
 public sealed partial class Bot : Component, Component.IDamageable
 {
-	const float Speed = 320;
+	static float Speed => U( 320 );
 	/// <summary>A player origin is this far above the feet.</summary>
-	public const float OriginHeight = 24;
+	public static float OriginHeight => U( 24 );
 
 	[Property] public string Game { get; set; }
 	[Property] public string Script { get; set; }
 	[Property] public float Health { get; set; } = 125;
 
-	const float SightRange = 2000;
+	static float SightRange => U( 2000 );
 
 	/// <summary>Difficulty, 1 to 5.</summary>
 	[Property, Range( 1, 5 )] public int Skill { get; set; } = 3;
@@ -242,7 +243,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		{
 			if ( !spot.IsValid() || !spot.Available ) continue;
 			var offset = spot.WorldPosition - Origin;
-			if ( offset.WithZ( 0 ).LengthSquared > 36 * 36 || MathF.Abs( offset.z ) > 56 ) continue;
+			if ( offset.WithZ( 0 ).LengthSquared > U( 36 ) * U( 36 ) || MathF.Abs( offset.z ) > U( 56 ) ) continue;
 			if ( !Pickup( spot.ClassName ) ) continue;
 			spot.Take();
 			Play( spot.ClassName.StartsWith( "weapon_" ) ? "sound/misc/w_pkup.wav" : "sound/misc/am_pkup.wav", Origin );
@@ -357,7 +358,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 
 	void Footsteps()
 	{
-		if ( !_nextStep || Velocity.WithZ( 0 ).Length < 100 || MathF.Abs( Velocity.z ) > 100 ) return;
+		if ( !_nextStep || Velocity.WithZ( 0 ).Length < U( 100 ) || MathF.Abs( Velocity.z ) > U( 100 ) ) return;
 		_nextStep = 0.34f;
 		Play( $"sound/player/footsteps/step{Sandbox.Game.Random.Int( 1, 4 )}.wav", WorldPosition );
 	}
@@ -485,7 +486,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	/// <summary>The closest living bot or player in plain view. Nothing is allocated: this runs for every bot, several times a second.</summary>
 	Component FindEnemy()
 	{
-		var eye = Origin + Vector3.Up * 26;
+		var eye = Origin + Vector3.Up * U( 26 );
 		float range = SightRange * SightRange;
 		Seen.Clear();
 		foreach ( var b in Registry<Bot>.All )
@@ -505,7 +506,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 
 		foreach ( var (_, c) in Seen )
 		{
-			var tr = Scene.Trace.Ray( eye, c.WorldPosition + Vector3.Up * 40 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile", "playerclip" ).Run();
+			var tr = Scene.Trace.Ray( eye, c.WorldPosition + Vector3.Up * U( 40 ) ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile", "playerclip" ).Run();
 			if ( !tr.Hit || (tr.GameObject.IsValid() && tr.GameObject.Root == c.GameObject.Root) ) return c;
 		}
 		return null;
@@ -541,7 +542,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 			_enemy = seen;
 			if ( seen is not null ) _lastSeen = seen.WorldPosition;
 			// (as BotChooseWeapon in the seek nodes: a weapon picked up while roaming is in hand before the next fight)
-			ChooseWeapon( _enemy.IsValid() ? (_enemy.WorldPosition - WorldPosition).Length : 400 );
+			ChooseWeapon( _enemy.IsValid() ? (_enemy.WorldPosition - WorldPosition).Length : U( 400 ) );
 		}
 		if ( !_enemy.IsValid() || _enemy is Bot { _dead: true } )
 		{
@@ -549,30 +550,30 @@ public sealed partial class Bot : Component, Component.IDamageable
 			return;
 		}
 
-		var eye = Origin + Vector3.Up * 26;
-		var target = _enemy.WorldPosition + Vector3.Up * 36;
+		var eye = Origin + Vector3.Up * U( 26 );
+		var target = _enemy.WorldPosition + Vector3.Up * U( 36 );
 		// skilled bots lead their missiles
 		if ( _weapon.Speed > 0 && _enemy is Bot other && Trait( "CHARACTERISTIC_AIM_SKILL", 0.5f ) > 0.4f )
 			target += other.Velocity * ((target - eye).Length / _weapon.Speed);
 		// as the game's skilled bots with a splash weapon: aim at the floor under an enemy standing on it
 		if ( _weapon.SplashRadius > 0 && _weapon.Speed > 0 && !_weapon.Lobbed && Trait( "CHARACTERISTIC_AIM_SKILL", 0.5f ) > 0.5f )
 		{
-			var feet = target - Vector3.Up * 32;
-			var under = Scene.Trace.Ray( feet + Vector3.Up * 4, feet - Vector3.Up * 16 ).WithoutTags( "npc", "player", "trigger", "missile" ).Run();
+			var feet = target - Vector3.Up * U( 32 );
+			var under = Scene.Trace.Ray( feet + Vector3.Up * U( 4 ), feet - Vector3.Up * U( 16 ) ).WithoutTags( "npc", "player", "trigger", "missile" ).Run();
 			var clear = Scene.Trace.Ray( eye, feet ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "npc", "player", "trigger", "missile" ).Run();
 			if ( under.Hit && !clear.Hit ) target = feet;
 		}
 		if ( _weapon.Lobbed )
 		{
 			float time = (target - eye).Length / _weapon.Speed;
-			target += Vector3.Up * (400 * time * time);
+			target += Vector3.Up * (U( 400 ) * time * time);
 		}
 
 		var aim = (target - eye).Normal;
 		Turn( aim.WithZ( 0 ).Normal );
 		if ( Roam || Aggressive ) Dodge( aim );
 		if ( !_reacted || !_nextShot ) return;
-		if ( _weapon.Speed == 0 && (target - eye).Length > _weapon.Range + 16 ) return;
+		if ( _weapon.Speed == 0 && (target - eye).Length > _weapon.Range + U( 16 ) ) return;
 		float facing = WorldRotation.Yaw();
 		float wanted = Rotation.LookAt( aim ).Yaw();
 		if ( MathF.Abs( MathX.DeltaDegrees( facing, wanted ) ) > 25 ) { _nextShot = 0.05f; return; }
@@ -602,7 +603,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		// off on each axis, both times (1 - accuracy) for this weapon (the old 0.08 made the machinegun deadly)
 		float miss = 1 - Accuracy;
 		float distance = MathF.Max( 1, (target - eye).Length );
-		var off = new Vector3( Sandbox.Game.Random.Float( -1, 1 ), Sandbox.Game.Random.Float( -1, 1 ), 0 ) * (20 * miss / distance);
+		var off = new Vector3( Sandbox.Game.Random.Float( -1, 1 ), Sandbox.Game.Random.Float( -1, 1 ), 0 ) * (U( 20 ) * miss / distance);
 		aim = (looking + off).Normal;
 		// as BotAimAtEnemy: below 0.8 accuracy each axis of the direction is off by up to 0.3 times (1 - accuracy). (It
 		// once cut the frag rate to 57% of the game's: the bots were thinner targets then, a capsule, and blasts were
@@ -646,7 +647,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	{
 		var places = Scene.GetAllComponents<SpawnPoint>().Select( p => p.WorldPosition )
 			.Concat( Registry<ItemSpot>.All.Where( i => i.IsValid() ).Select( i => i.WorldPosition ) )
-			.Where( p => (p - WorldPosition).Length > 256 ).ToArray();
+			.Where( p => (p - WorldPosition).Length > U( 256 ) ).ToArray();
 		for ( int tries = 0; tries < 4 && places.Length > 0 && _steps is null; tries++ )
 			GoTo( Sandbox.Game.Random.FromArray( places ) );
 	}
@@ -657,6 +658,8 @@ public sealed partial class Bot : Component, Component.IDamageable
 		_planner ??= CreatePlanner();
 		Settle();
 		if ( _router?.Route( Origin, target, CanRocketJump ) is not { } path ) return null;
+		// a place the pad's flight itself passes is not gone back to after landing (it would fly the pad again)
+		_sentTo = path.Steps.Count > 0 && path.Steps[^1].Travel == AasTravel.JumpPad ? null : target;
 		_steps = path.Steps;
 		_goal = -1;
 		_step = 0;
@@ -699,13 +702,15 @@ public sealed partial class Bot : Component, Component.IDamageable
 		}
 
 		if ( Match.Teams && Team == 0 ) Team = Match.Balance();
+		GetComponent<BotAnimator>()?.Team( !Match.Teams ? null : Team == Q3Match.Red ? "red" : Team == Q3Match.Blue ? "blue" : null );
 		if ( Roam ) Objective();
 
 		if ( _steps is null )
 		{
 			Velocity = Vector3.Zero;
 			if ( Fall() ) { Collect(); return; }
-			if ( _resume is { } resume ) { _resume = null; GoTo( resume ); }
+			// on to where it was sent, unless the flight already took it there (an item hanging in the pad's throw)
+			if ( _resume is { } resume ) { _resume = null; if ( (resume - WorldPosition).WithZ( 0 ).Length > U( 48 ) ) GoTo( resume ); }
 			Collect();
 			if ( Aggressive ) Fight();
 			if ( !Roam || Dodging || _staying || !_think || CampNow() ) return;
@@ -736,7 +741,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	}
 
 	TimeSince _lost;
-	Vector3? _resume;
+	Vector3? _resume, _sentTo;
 
 	/// <summary>Carrying a rocket launcher with the health to spend on a jump.</summary>
 	public bool CanRocketJump => Has( "weapon_rocketlauncher" ) && Health > 60;
@@ -819,7 +824,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		{
 			_announced = TeamChat( "iamteamleader", DisplayName );
 		}
-		if ( to is { } target && (target - Origin).Length > 40 ) GoTo( target );
+		if ( to is { } target && (target - Origin).Length > U( 40 ) ) GoTo( target );
 	}
 
 	bool _staying;
@@ -866,13 +871,13 @@ public sealed partial class Bot : Component, Component.IDamageable
 		if ( to is not { } target ) return false;
 
 		// close enough: wait here, and look for items again once the order changes
-		if ( (target - Origin).Length < 128 )
+		if ( (target - Origin).Length < U( 128 ) )
 		{
 			Stop();
 			_staying = true;
 		}
 		// replanning on the way makes it double back, so only when the target has moved
-		else if ( !Travelling || (target - _orderTarget).Length > 96 )
+		else if ( !Travelling || (target - _orderTarget).Length > U( 96 ) )
 		{
 			_orderTarget = target;
 			GoTo( target );
@@ -919,7 +924,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	/// <summary>Spawned in the air: stand on whatever is below first.</summary>
 	void Settle()
 	{
-		var floor = Scene.Trace.Ray( Origin, Origin + Vector3.Down * 4096 ).IgnoreGameObjectHierarchy( GameObject ).Run();
+		var floor = Scene.Trace.Ray( Origin, Origin + Vector3.Down * U( 4096 ) ).IgnoreGameObjectHierarchy( GameObject ).Run();
 		if ( floor.Hit && !floor.StartedSolid ) Origin = floor.HitPosition + Vector3.Up * OriginHeight;
 	}
 
@@ -931,7 +936,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	{
 		// the AAS link starts near the pad, not always inside its trigger: the closest pad within reach
 		JumpPad best = null;
-		float bestDistance = 96;
+		float bestDistance = U( 96 );
 		foreach ( var pad in Scene.GetAllComponents<JumpPad>() )
 		{
 			if ( pad.GetComponent<Collider>() is not { } c ) continue;
@@ -950,7 +955,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 			.Select( h => h.GetComponent<Collider>().GetWorldBounds() )
 			// and lava or slime: the game's bots never travel through them (TFL_DEFAULT), so an item in there is no goal
 			.Concat( Scene.GetAllComponents<Liquid>().Where( l => l.Type != LiquidType.Water && l.GetComponent<Collider>().IsValid() )
-				.Select( l => l.GetComponent<Collider>().GetWorldBounds().Grow( 8 ) ) ).ToArray();
+				.Select( l => l.GetComponent<Collider>().GetWorldBounds().Grow( U( 8 ) ) ) ).ToArray();
 		foreach ( var b in _hurt ) if ( b.Contains( at ) ) return true;
 		return false;
 	}
@@ -986,8 +991,8 @@ public sealed partial class Bot : Component, Component.IDamageable
 		var heading = (_steps[_step].To - _from).WithZ( 0 );
 		if ( heading.LengthSquared < 1 ) return false;
 
-		var from = Origin + Vector3.Up * 16;
-		var tr = Scene.Trace.Ray( from, from + heading.Normal * 32 ).IgnoreGameObjectHierarchy( GameObject ).Run();
+		var from = Origin + Vector3.Up * U( 16 );
+		var tr = Scene.Trace.Ray( from, from + heading.Normal * U( 32 ) ).IgnoreGameObjectHierarchy( GameObject ).Run();
 		if ( !tr.Hit || tr.GameObject?.Components.GetInAncestorsOrSelf<Mover>() is not { } door )
 		{
 			_waiting = false;
@@ -1030,8 +1035,8 @@ public sealed partial class Bot : Component, Component.IDamageable
 			{
 				// a lift: only the one that also goes to where this step ends
 				var shape = platform.GetComponent<Collider>();
-				if ( MathF.Abs( platform.Axis.Normal.z ) > 0.7f && shape is not null && (shape.GetWorldBounds().ClosestPoint( step.To ) - step.To).WithZ( 0 ).Length > 224 ) continue;
-				if ( Deck( platform, _from, 200 ) is not { } deck ) continue;
+				if ( MathF.Abs( platform.Axis.Normal.z ) > 0.7f && shape is not null && (shape.GetWorldBounds().ClosestPoint( step.To ) - step.To).WithZ( 0 ).Length > U( 224 ) ) continue;
+				if ( Deck( platform, _from, U( 200 ) ) is not { } deck ) continue;
 				_ride = platform;
 				_rideAt = deck - platform.WorldPosition;
 				_riding = 0;
@@ -1043,7 +1048,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		if ( !_ride.IsValid() || _riding > 20 ) { GaveUp++; return false; }
 		Origin = _ride.WorldPosition + _rideAt + Vector3.Up * OriginHeight;
 		// stepping off is a jump, which carries further than stepping on
-		if ( Deck( _ride, step.To, 224 ) is null ) return true;
+		if ( Deck( _ride, step.To, U( 224 ) ) is null ) return true;
 
 		_from = Origin;
 		_progress = 0.999f;
@@ -1059,9 +1064,9 @@ public sealed partial class Bot : Component, Component.IDamageable
 		if ( (origin.WithZ( 0 ) - near).Length > reach ) return null;
 
 		// a little way in from the edge, and level with the feet
-		var at = near + (bounds.Center.WithZ( 0 ) - near).ClampLength( 24 );
+		var at = near + (bounds.Center.WithZ( 0 ) - near).ClampLength( U( 24 ) );
 		var feet = origin.z - OriginHeight;
-		foreach ( var hit in Scene.Trace.Ray( at.WithZ( feet + 40 ), at.WithZ( feet - 40 ) ).IgnoreGameObjectHierarchy( GameObject ).RunAll() )
+		foreach ( var hit in Scene.Trace.Ray( at.WithZ( feet + U( 40 ) ), at.WithZ( feet - U( 40 ) ) ).IgnoreGameObjectHierarchy( GameObject ).RunAll() )
 		{
 			if ( !hit.StartedSolid && hit.GameObject == platform.GameObject ) return hit.HitPosition;
 		}
@@ -1071,7 +1076,8 @@ public sealed partial class Bot : Component, Component.IDamageable
 	// In the game another player's body is drawn between the server's snapshots, so a staircase reads as a slope.
 	// Here the drawn body follows the origin's height closely while walking (never more than MAX_STEP_CHANGE, 32, behind),
 	// and exactly in the air, on movers and when teleported.
-	const float MaxStepChange = 32, StepFollow = 0.1f;
+	const float StepFollow = 0.1f;
+	static float MaxStepChange => U( 32 );
 	float _offEdge;
 	float _hopZ, _hopSpeed;
 	TimeUntil _nextHop;
@@ -1092,7 +1098,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		{
 			// checked every think (100 ms), at most one jump a second (attackjump_time)
 			_nextHop = 0.1f;
-			if ( Sandbox.Game.Random.Float() < Trait( "CHARACTERISTIC_JUMPER", 0 ) ) { _hopSpeed = 270; _nextHop = 1; }
+			if ( Sandbox.Game.Random.Float() < Trait( "CHARACTERISTIC_JUMPER", 0 ) ) { _hopSpeed = U( 270 ); _nextHop = 1; }
 		}
 		foreach ( var child in GameObject.Children )
 			if ( child.Name is "Collider" ) child.LocalPosition = child.LocalPosition.WithZ( _hopZ );
@@ -1120,13 +1126,13 @@ public sealed partial class Bot : Component, Component.IDamageable
 	{
 		if ( player.IsProxy ) return;
 		var gap = (player.WorldPosition - WorldPosition).WithZ( 0 );
-		if ( MathF.Abs( WorldPosition.z - player.WorldPosition.z ) >= 56 || gap.Length >= 32 ) return;
+		if ( MathF.Abs( WorldPosition.z - player.WorldPosition.z ) >= U( 56 ) || gap.Length >= U( 32 ) ) return;
 		var away = gap.Length > 0.1f ? gap.Normal : -WorldRotation.Forward;
 		// the one that walked in gives way: a bot walking into a standing player (or a player against a wall) is the
 		// one put back
 		bool playerMoving = player.Body.IsValid() && Vector3.Dot( player.Body.Velocity.WithZ( 0 ), -away ) > Vector3.Dot( Velocity.WithZ( 0 ), away );
-		var to = WorldPosition.WithZ( player.WorldPosition.z ) + away * 32;
-		var wall = Scene.Trace.Ray( player.WorldPosition + Vector3.Up * 24, to + Vector3.Up * 24 ).IgnoreGameObjectHierarchy( player.GameObject )
+		var to = WorldPosition.WithZ( player.WorldPosition.z ) + away * U( 32 );
+		var wall = Scene.Trace.Ray( player.WorldPosition + Vector3.Up * U( 24 ), to + Vector3.Up * U( 24 ) ).IgnoreGameObjectHierarchy( player.GameObject )
 			.WithoutTags( "trigger", "missile", "npc", "player" ).Run();
 		if ( !playerMoving || wall.Hit ) { PushOut( player.WorldPosition ); return; }
 		player.WorldPosition = to;
@@ -1141,9 +1147,9 @@ public sealed partial class Bot : Component, Component.IDamageable
 	void PushOut( Vector3 other )
 	{
 		var gap = (WorldPosition - other).WithZ( 0 );
-		if ( MathF.Abs( WorldPosition.z - other.z ) >= 56 || gap.Length >= 32 ) return;
+		if ( MathF.Abs( WorldPosition.z - other.z ) >= U( 56 ) || gap.Length >= U( 32 ) ) return;
 		var away = gap.Length > 0.1f ? gap.Normal : Vector3.Cross( WorldRotation.Forward, Vector3.Up );
-		var to = other.WithZ( WorldPosition.z ) + away * 32;
+		var to = other.WithZ( WorldPosition.z ) + away * U( 32 );
 		var wall = Scene.Trace.Ray( Origin, to + Vector3.Up * OriginHeight ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile", "npc", "player" ).Run();
 		if ( !wall.Hit ) WorldPosition = to;
 	}
@@ -1157,7 +1163,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		{
 			if ( other == this || !other.Alive ) continue;
 			var d = other.WorldPosition - WorldPosition;
-			if ( d.WithZ( 0 ).Length < 32 && MathF.Abs( d.z ) < 56 )
+			if ( d.WithZ( 0 ).Length < U( 32 ) && MathF.Abs( d.z ) < U( 56 ) )
 			{
 				((IDamageable)other).OnDamage( new DamageInfo( 100000, GameObject, GameObject ) { Tags = new TagSet { "telefrag" } } );
 				Match.Say( $"{other.DisplayName} was telefragged by {DisplayName}" );
@@ -1166,7 +1172,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		foreach ( var player in Scene.GetAllComponents<PlayerController>().ToArray() )
 		{
 			var d = player.WorldPosition - WorldPosition;
-			if ( d.WithZ( 0 ).Length < 32 && MathF.Abs( d.z ) < 56 && player.Components.GetInAncestorsOrSelf<IDamageable>() is { } victim )
+			if ( d.WithZ( 0 ).Length < U( 32 ) && MathF.Abs( d.z ) < U( 56 ) && player.Components.GetInAncestorsOrSelf<IDamageable>() is { } victim )
 			{
 				victim.OnDamage( new DamageInfo( 100000, GameObject, GameObject ) { Tags = new TagSet { "telefrag" } } );
 				Match.Say( $"Player was telefragged by {DisplayName}" );
@@ -1198,7 +1204,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 		bool walking = !_dead && !InAir;
 		float dz = _drawnZ is { } last ? z - last : 0;
 		_drawnZ = z;
-		if ( walking && MathF.Abs( dz ) >= 4 && MathF.Abs( dz ) <= 18 )
+		if ( walking && MathF.Abs( dz ) >= U( 4 ) && MathF.Abs( dz ) <= U( 18 ) )
 		{
 			float left = _stepAt is { } at ? MathF.Max( 0, 1 - (Time.Now - at) / 0.2f ) * _stepChange : 0;
 			_stepChange = Math.Clamp( left + dz, -MaxStepChange, MaxStepChange );
@@ -1259,13 +1265,13 @@ public sealed partial class Bot : Component, Component.IDamageable
 				{
 					// stay on stairs and slopes between the route's points; off a ledge, the straight line from the top to
 					// the bottom cut through the ledge's edge: walk on the top until it ends, then fall
-					float reach = step.Travel == AasTravel.WalkOffLedge ? 20 + MathF.Max( 0, _from.z - position.z ) : 20;
-					var ground = Scene.Trace.Ray( position + Vector3.Up * reach, position - Vector3.Up * 64 )
+					float reach = step.Travel == AasTravel.WalkOffLedge ? U( 20 ) + MathF.Max( 0, _from.z - position.z ) : U( 20 );
+					var ground = Scene.Trace.Ray( position + Vector3.Up * reach, position - Vector3.Up * U( 64 ) )
 						.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "npc", "player", "missile" ).Run();
 					if ( step.Travel == AasTravel.WalkOffLedge )
 					{
 						// on the top while there is floor under it, then a fall under gravity from the edge
-						bool onTop = ground.Hit && !ground.StartedSolid && ground.HitPosition.z + OriginHeight >= _from.z - 2;
+						bool onTop = ground.Hit && !ground.StartedSolid && ground.HitPosition.z + OriginHeight >= _from.z - U( 2 );
 						if ( onTop ) { _offEdge = 0; position.z = _from.z; }
 						else
 						{
@@ -1351,7 +1357,7 @@ public sealed class ItemBob : Component
 		float ms = Time.Now * 1000;
 		var spin = Rotation.FromYaw( ms % 2048 * 360 / 2048 );
 		LocalRotation = spin;
-		var offset = Vector3.Up * (4 + MathF.Cos( (ms + 1000) * _seed ) * 4);
+		var offset = Vector3.Up * U( 4 + MathF.Cos( (ms + 1000) * _seed ) * 4 );
 		LocalPosition = _weapon ? offset - spin * (_center * 1.5f) : offset;
 	}
 }

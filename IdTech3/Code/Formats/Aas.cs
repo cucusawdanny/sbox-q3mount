@@ -41,7 +41,7 @@ public sealed class AasFile
 	(Vector3 Normal, float Dist)[] _planes;
 	(int Plane, int Front, int Back)[] _nodes;
 
-	public static AasFile Load( byte[] data )
+	public static AasFile Load( byte[] data, float scale = 1 )
 	{
 		if ( data is null || data.Length < HeaderSize || data[0] != 'E' || data[1] != 'A' || data[2] != 'A' || data[3] != 'S' )
 			return null;
@@ -87,7 +87,7 @@ public sealed class AasFile
 		for ( int i = 0; i < planes.Count; i++ )
 		{
 			int o = planes.Offset + i * PlaneSize;
-			file._planes[i] = (b.V3( o ), b.F32( o + 12 ));
+			file._planes[i] = (b.V3( o ), b.F32( o + 12 ) * scale);
 		}
 
 		for ( int i = 0; i < nodes.Count; i++ )
@@ -101,9 +101,9 @@ public sealed class AasFile
 			int o = areas.Offset + i * AreaSize, s = settings.Offset + i * SettingsSize;
 			file.Areas[i] = new AasArea
 			{
-				Mins = b.V3( o + 12 ),
-				Maxs = b.V3( o + 24 ),
-				Center = b.V3( o + 36 ),
+				Mins = b.V3( o + 12 ) * scale,
+				Maxs = b.V3( o + 24 ) * scale,
+				Center = b.V3( o + 36 ) * scale,
 				Contents = b.I32( s ),
 				Flags = b.I32( s + 4 ),
 				PresenceType = b.I32( s + 8 ),
@@ -121,8 +121,8 @@ public sealed class AasFile
 				ToArea = b.I32( o ),
 				Face = b.I32( o + 4 ),
 				Edge = b.I32( o + 8 ),
-				Start = b.V3( o + 12 ),
-				End = b.V3( o + 24 ),
+				Start = b.V3( o + 12 ) * scale,
+				End = b.V3( o + 24 ) * scale,
 				Travel = (AasTravel)(b.I32( o + 36 ) & 0xFFFFFF),
 				Time = b.U16( o + 40 ),
 			};

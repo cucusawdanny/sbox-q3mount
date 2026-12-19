@@ -1,3 +1,4 @@
+using static IdTech3.Q3Scale;
 namespace IdTech3;
 
 /// <summary>
@@ -27,7 +28,7 @@ public sealed class Corpse : Component, Component.IDamageable
 
 	protected override void OnUpdate()
 	{
-		if ( _age > 5 ) WorldPosition -= Vector3.Up * 10 * Time.Delta;
+		if ( _age > 5 ) WorldPosition -= Vector3.Up * U( 10 ) * Time.Delta;
 	}
 
 	/// <summary>A copy of a body in its death animation, where it fell; <paramref name="at"/> is the feet.</summary>
@@ -47,8 +48,8 @@ public sealed class Corpse : Component, Component.IDamageable
 		corpse.Tags.Add( "npc" );
 		var hull = new GameObject( corpse, true, "Collider" );
 		var box = hull.AddComponent<BoxCollider>();
-		box.Scale = new Vector3( 30, 30, 16 );
-		box.Center = Vector3.Up * 8; // the root is at the feet
+		box.Scale = U( new Vector3( 30, 30, 16 ) );
+		box.Center = Vector3.Up * U( 8 ); // the root is at the feet
 		var body = corpse.AddComponent<Corpse>();
 		body.Health = health;
 		body.Game = animator.Game;

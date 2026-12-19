@@ -58,6 +58,8 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 	{
 		var data = _game.Read( _path ) ?? throw new FileNotFoundException( _path );
 		_bsp = BspFile.Load( data );
+		// the Quake III world at its scale (other games keep theirs)
+		if ( _game.Ident == "quake3" ) _bsp.Scale( Q3Scale.Lock() );
 		_materials.Clear();
 		_brushModels.Clear();
 		_models.Clear();
@@ -117,7 +119,7 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 		fog.FogEnabled = true;
 		fog.Mode = FogMode.Distance;
 		fog.DistanceMetric = FogDistanceMetric.ViewDepth;
-		fog.DistanceRange = new( 0, _globalFog.FogDepthForOpaque );
+		fog.DistanceRange = new( 0, _globalFog.FogDepthForOpaque * W );
 		fog.MaximumOpacity = 1;
 		fog.FalloffExponent = 1;
 		fog.ColorSource = FogColorSource.Constant;

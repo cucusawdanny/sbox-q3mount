@@ -1,3 +1,4 @@
+using static IdTech3.Q3Scale;
 namespace IdTech3;
 
 /// <summary>Something that reacts to being targeted ("target" / "targetname").</summary>
@@ -104,7 +105,7 @@ public sealed class Liquid : Component, Component.ITriggerListener
 		var box = GetComponent<Collider>()?.GetWorldBounds();
 		if ( box is not { } bounds ) return;
 		var bodies = new List<(GameObject Go, Vector3 Head, IEnumerable<IDamageable> Hurt)>();
-		foreach ( var bot in _bots ) if ( bot.Alive ) bodies.Add( (bot.GameObject, bot.WorldPosition + Vector3.Up * 50, new IDamageable[] { bot }) );
+		foreach ( var bot in _bots ) if ( bot.Alive ) bodies.Add( (bot.GameObject, bot.WorldPosition + Vector3.Up * U( 50 ), new IDamageable[] { bot }) );
 		foreach ( var pc in _inside )
 			if ( !pc.IsProxy ) bodies.Add( (pc.GameObject, pc.EyePosition, pc.GameObject.Components.GetAll<IDamageable>( FindMode.EverythingInSelfAndAncestors )) );
 		var seen = new HashSet<GameObject>();
@@ -140,7 +141,7 @@ public sealed class Liquid : Component, Component.ITriggerListener
 		_inside.RemoveWhere( x => !x.IsValid() );
 		// a bot that died or respawned in here never sent a trigger exit: it kept burning wherever it came back
 		var box = GetComponent<Collider>()?.GetWorldBounds();
-		_bots.RemoveWhere( x => !x.IsValid() || !x.Alive || (box is { } b && !b.Grow( 16 ).Contains( x.WorldPosition + Vector3.Up * 4 )) );
+		_bots.RemoveWhere( x => !x.IsValid() || !x.Alive || (box is { } b && !b.Grow( U( 16 ) ).Contains( x.WorldPosition + Vector3.Up * U( 4 ) )) );
 		bool hurt = _damage > 1f;
 		if ( hurt ) _damage = 0;
 
@@ -162,8 +163,8 @@ public sealed class Liquid : Component, Component.ITriggerListener
 			float gravity = Scene.PhysicsWorld.Gravity.Length;
 			v += Vector3.Up * gravity * 0.85f * Time.Delta;
 			v *= 1f - MathF.Min( 1f, 3f * Time.Delta );
-			if ( Input.Down( "jump" ) ) v.z = MathF.Max( v.z, 200f );
-			else if ( Input.Down( "duck" ) ) v.z = MathF.Min( v.z, -150f );
+			if ( Input.Down( "jump" ) ) v.z = MathF.Max( v.z, U( 200 ) );
+			else if ( Input.Down( "duck" ) ) v.z = MathF.Min( v.z, U( -150 ) );
 			body.Velocity = v;
 			pc.PreventGrounding( 0.1f );
 
@@ -200,7 +201,7 @@ public sealed class Teleporter : Component, Component.ITriggerListener
 		pc.WorldPosition = Destination;
 		pc.Transform.ClearInterpolation();
 		pc.EyeAngles = new Angles( 0, DestinationYaw, 0 );
-		if ( pc.Body.IsValid() ) pc.Body.Velocity = rot.Forward * 400f;
+		if ( pc.Body.IsValid() ) pc.Body.Velocity = rot.Forward * U( 400 );
 		if ( Sound is not null ) Sandbox.Sound.Play( Sound, Destination );
 	}
 }
@@ -221,11 +222,11 @@ public sealed class JumpPad : Component, Component.ITriggerListener
 	public Vector3 LaunchVelocity( Vector3 from )
 	{
 		if ( !UseTarget ) return Velocity;
-		float gravity = Scene.IsValid() ? Scene.PhysicsWorld.Gravity.Length : 800f;
+		float gravity = Q3Scale.Gravity;
 		if ( gravity <= 0 ) gravity = 800f;
 
 		float height = Target.z - from.z;
-		if ( height <= 0 ) return (Target - from).Normal * 400f;
+		if ( height <= 0 ) return (Target - from).Normal * U( 400 );
 		float time = MathF.Sqrt( height / (0.5f * gravity) );
 		if ( time <= 0 ) return Vector3.Zero;
 

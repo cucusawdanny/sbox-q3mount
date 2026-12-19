@@ -1,3 +1,4 @@
+using static IdTech3.Q3Scale;
 namespace IdTech3;
 
 public enum Q3Mode { Deathmatch, TeamDeathmatch, CaptureTheFlag }
@@ -156,7 +157,7 @@ public sealed partial class Q3Match : Component
 
 			foreach ( var bot in bots )
 			{
-				if ( (bot.WorldPosition - flag.Position).WithZ( 0 ).Length > 40 || MathF.Abs( bot.WorldPosition.z - flag.Position.z ) > 64 ) continue;
+				if ( (bot.WorldPosition - flag.Position).WithZ( 0 ).Length > U( 40 ) || MathF.Abs( bot.WorldPosition.z - flag.Position.z ) > U( 64 ) ) continue;
 
 				if ( bot.Team != flag.Team )
 				{

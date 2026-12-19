@@ -49,6 +49,17 @@ public sealed class ModelData
 	public int FrameCount = 1;
 	public List<string> FrameNames = new();
 
+	/// <summary>Grow the model's vertices and tags by <paramref name="s"/> (the world scale).</summary>
+	public ModelData Scaled( float s )
+	{
+		if ( s == 1 ) return this;
+		foreach ( var surface in Surfaces )
+			for ( int i = 0; i < surface.Vertices.Count; i++ ) { var v = surface.Vertices[i]; v.Position *= s; surface.Vertices[i] = v; }
+		for ( int i = 0; i < Tags.Count; i++ ) { var t = Tags[i]; t.Origin *= s; Tags[i] = t; }
+		foreach ( var bone in Bones ) bone.Position *= s;
+		return this;
+	}
+
 	public ModelTag? FindTag( string name )
 	{
 		foreach ( var t in Tags ) if ( t.Name.Equals( name, StringComparison.OrdinalIgnoreCase ) ) return t;

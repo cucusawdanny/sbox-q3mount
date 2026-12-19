@@ -127,8 +127,8 @@ partial class MapLoader
 		fog.DistanceMetric = FogDistanceMetric.ViewDepth;
 
 		// authored in main-world units, which are SkyPortalScale portal units
-		float near = MathF.Max( 0, e.Float( "fognear" ) );
-		float far = MathF.Max( near + 1, e.Float( "fogfar" ) );
+		float near = MathF.Max( 0, e.Distance( "fognear" ) );
+		float far = MathF.Max( near + 1, e.Distance( "fogfar" ) );
 		fog.DistanceRange = new Vector2( near, far ) * SkyPortalScale;
 		fog.FalloffExponent = 1;
 		fog.MaximumOpacity = 1;

@@ -5,7 +5,10 @@ namespace IdTech3;
 sealed partial class MapLoader
 {
 	/// <summary>Player origins in Quake 3 style games are 24 units above the feet.</summary>
-	float SpawnHeightOffset => IsQuakeStyle ? -24f : 0f;
+	float SpawnHeightOffset => IsQuakeStyle ? -24f * W : 0f;
+
+	/// <summary>World units per map unit (the Quake III world scale; 1 for other games).</summary>
+	float W => _bsp.WorldSpawn.Scale;
 
 	readonly Dictionary<string, Entity> _targets = new( StringComparer.OrdinalIgnoreCase );
 
@@ -195,7 +198,7 @@ sealed partial class MapLoader
 
 		// the portal-shader surface closest to the entity
 		var at = Pos( e );
-		var best = 128f;
+		var best = 128f * W;
 		BBox opening = default;
 		Vector3 facing = default;
 		foreach ( var surface in _bsp.Surfaces )
@@ -278,7 +281,7 @@ sealed partial class MapLoader
 			Sounds = [file],
 			Volume = volume * Q3Settings.Volume,
 			DistanceAttenuation = spatial,
-			Distance = 1250f,
+			Distance = 1250f * W,
 			OcclusionEnabled = false,
 			ReverbEnabled = false,
 		};
@@ -424,7 +427,7 @@ sealed partial class MapLoader
 				collider.Static = false;
 				int flags = e.Int( "spawnflags" );
 				var b = go.AddComponent<Bobbing>();
-				b.Height = e.Float( "height", 32 );
+				b.Height = e.Distance( "height", 32 );
 				b.Period = e.Float( "speed", 4 );
 				b.Phase = e.Float( "phase" );
 				b.Axis = (flags & 1) != 0 ? Vector3.Forward : (flags & 2) != 0 ? Vector3.Left : Vector3.Up;
@@ -437,8 +440,8 @@ sealed partial class MapLoader
 				var p = go.AddComponent<Pendulum>();
 				p.Amplitude = e.Float( "speed", 30 );
 				p.Phase = e.Float( "phase" );
-				float length = MathF.Max( MathF.Abs( mins.z - pivot.z ), 8 );
-				p.Frequency = 1f / (MathF.PI * 2) * MathF.Sqrt( 800f / (3 * length) );
+				float length = MathF.Max( MathF.Abs( mins.z - pivot.z ), 8 * W );
+				p.Frequency = 1f / (MathF.PI * 2) * MathF.Sqrt( 800f * W / (3 * length) );
 				break;
 			}
 
@@ -498,7 +501,7 @@ sealed partial class MapLoader
 				var dest = FindTargetEntity( e.Target );
 				if ( dest is null ) return;
 				var tp = go.AddComponent<Teleporter>();
-				tp.Destination = Pos( dest ) + Vector3.Up * (SpawnHeightOffset + 1);
+				tp.Destination = Pos( dest ) + Vector3.Up * (SpawnHeightOffset + W);
 				tp.DestinationYaw = dest.Angles.y;
 				tp.Sound = FirstSound( "sound/world/telein.wav", "sound/world/teleport.wav" );
 				break;
@@ -516,7 +519,7 @@ sealed partial class MapLoader
 				else
 				{
 					pad.UseTarget = false;
-					pad.Velocity =  e.MoveDir  * e.Float( "speed", 1000 );
+					pad.Velocity =  e.MoveDir  * e.Distance( "speed", 1000 );
 				}
 				pad.Sound = FirstSound( "sound/world/jumppad.wav", "sound/world/bouncepad.wav" );
 				break;
@@ -545,7 +548,7 @@ sealed partial class MapLoader
 	static Vector3 MoveVector( Entity e, Vector3 size, float lipDefault )
 	{
 		var dir =  e.MoveDir ;
-		float lip = e.Float( "lip", lipDefault );
+		float lip = e.Distance( "lip", lipDefault * e.Scale );
 		var abs = new Vector3( MathF.Abs( dir.x ), MathF.Abs( dir.y ), MathF.Abs( dir.z ) );
 		float distance = abs.x * size.x + abs.y * size.y + abs.z * size.z - lip;
 		return dir * MathF.Max( distance, 0 );
@@ -577,7 +580,7 @@ sealed partial class MapLoader
 	{
 		var door = go.AddComponent<Mover>();
 		door.Kind = kind;
-		door.Speed = e.Float( "speed", 400 );
+		door.Speed = e.Distance( "speed", 400 );
 		door.Wait = e.Float( "wait", 2 );
 		door.Move = MoveVector( e, size, 8 );
 		int flags = e.Int( "spawnflags" );
@@ -594,7 +597,7 @@ sealed partial class MapLoader
 
 			// used, not walked into, unless TOUCH; doors with a targetname wait to be triggered
 			if ( (flags & 8) != 0 && string.IsNullOrEmpty( e.TargetName ) )
-				AddTouchTrigger( go, door, localMins, localMaxs, 120 );
+				AddTouchTrigger( go, door, localMins, localMaxs, 120 * W );
 			return;
 		}
 
@@ -604,7 +607,7 @@ sealed partial class MapLoader
 
 		// doors with a targetname or health only open when triggered/shot (we let shootable doors open on touch)
 		if ( string.IsNullOrEmpty( e.TargetName ) )
-			AddTouchTrigger( go, door, localMins, localMaxs, 120 );
+			AddTouchTrigger( go, door, localMins, localMaxs, 120 * W );
 	}
 
 	/// <summary>
@@ -639,7 +642,7 @@ sealed partial class MapLoader
 		door.StartSound = FirstSound( "sound/movers/doors/dr1_strt.wav" );
 		door.StopSound = FirstSound( "sound/movers/doors/dr1_end.wav" );
 		if ( string.IsNullOrEmpty( e.TargetName ) )
-			AddTouchTrigger( go, door, localMins, localMaxs, 64 );
+			AddTouchTrigger( go, door, localMins, localMaxs, 64 * W );
 	}
 
 	/// <summary>
@@ -660,7 +663,7 @@ sealed partial class MapLoader
 	{
 		var button = go.AddComponent<Mover>();
 		button.Kind = MoverKind.Button;
-		button.Speed = e.Float( "speed", 40 );
+		button.Speed = e.Distance( "speed", 40 );
 		button.Wait = e.Float( "wait", 1 );
 		button.Move = MoveVector( e, size, 4 );
 		button.Target = e.Target;
@@ -668,23 +671,23 @@ sealed partial class MapLoader
 
 		// buttons without health are touched
 		if ( e.Float( "health" ) <= 0 )
-			AddTouchTrigger( go, button, localMins - new Vector3( 1 ), localMaxs + new Vector3( 1 ), 0 );
+			AddTouchTrigger( go, button, localMins - new Vector3( W ), localMaxs + new Vector3( W ), 0 );
 	}
 
 	void AddPlat( GameObject go, Entity e, Vector3 size, Vector3 localMins, Vector3 localMaxs )
 	{
 		var plat = go.AddComponent<Mover>();
 		plat.Kind = MoverKind.Plat;
-		plat.Speed = e.Float( "speed", 200 );
-		float lip = e.Float( "lip", 8 );
-		float height = e.Has( "height" ) ? e.Float( "height" ) : size.z - lip;
+		plat.Speed = e.Distance( "speed", 200 );
+		float lip = e.Distance( "lip", 8 );
+		float height = e.Has( "height" ) ? e.Distance( "height" ) : size.z - lip;
 		plat.Move = Vector3.Down * height;
 		plat.StartSound = FirstSound( "sound/movers/plats/pt1_strt.wav" );
 		plat.StopSound = FirstSound( "sound/movers/plats/pt1_end.wav" );
 
 		// trigger on top of the plat (SpawnPlatTrigger: inset by 33 units, 8 above)
-		var tmins = new Vector3( localMins.x + 33, localMins.y + 33, localMaxs.z );
-		var tmaxs = new Vector3( localMaxs.x - 33, localMaxs.y - 33, localMaxs.z + 8 );
+		var tmins = new Vector3( localMins.x + 33 * W, localMins.y + 33 * W, localMaxs.z );
+		var tmaxs = new Vector3( localMaxs.x - 33 * W, localMaxs.y - 33 * W, localMaxs.z + 8 * W );
 		if ( tmaxs.x <= tmins.x ) { tmins.x = (localMins.x + localMaxs.x) * 0.5f - 1; tmaxs.x = tmins.x + 2; }
 		if ( tmaxs.y <= tmins.y ) { tmins.y = (localMins.y + localMaxs.y) * 0.5f - 1; tmaxs.y = tmins.y + 2; }
 		AddTouchTrigger( go, plat, tmins, tmaxs, 0 );
@@ -693,7 +696,7 @@ sealed partial class MapLoader
 	void AddTrain( GameObject go, Entity e )
 	{
 		var train = go.AddComponent<Train>();
-		train.Speed = e.Float( "speed", 100 );
+		train.Speed = e.Distance( "speed", 100 );
 		train.StartOn = string.IsNullOrEmpty( e.TargetName );
 		train.MoveSound = FirstSound( e.Get( "noise" ) );
 
@@ -703,7 +706,7 @@ sealed partial class MapLoader
 		{
 			train.Path.Add( Pos( corner ) );
 			train.Waits.Add( corner.Float( "wait" ) );
-			train.Speeds.Add( corner.Float( "speed" ) );
+			train.Speeds.Add( corner.Distance( "speed" ) );
 			corner = FindTargetEntity( corner.Target );
 		}
 	}

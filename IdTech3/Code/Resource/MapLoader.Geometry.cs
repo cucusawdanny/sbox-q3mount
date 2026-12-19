@@ -34,7 +34,7 @@ sealed partial class MapLoader
 			{
 				var bounds = BBox.FromPositionAndSize( points[0], 0 );
 				foreach ( var p in points ) bounds = bounds.AddPoint( p );
-				fog = new FogVolume { Color =  def.FogColor , DepthForOpaque = def.FogDepthForOpaque, Bounds = bounds };
+				fog = new FogVolume { Color =  def.FogColor , DepthForOpaque = def.FogDepthForOpaque * W, Bounds = bounds };
 			}
 		}
 		_fogs[index] = fog;
@@ -451,7 +451,7 @@ sealed partial class MapLoader
 		foreach ( var f in _bsp.Fogs )
 		{
 			if ( f.Brush < 0 || f.Brush >= _bsp.Brushes.Length || _game.Shaders.Find( f.Shader ) is not { IsFog: true } def ) continue;
-			view.Volumes.Add( new() { Sides = Sides( _bsp.Brushes[f.Brush] ), Colour = def.FogColor, Depth = def.FogDepthForOpaque } );
+			view.Volumes.Add( new() { Sides = Sides( _bsp.Brushes[f.Brush] ), Colour = def.FogColor, Depth = def.FogDepthForOpaque * W } );
 		}
 	}
 

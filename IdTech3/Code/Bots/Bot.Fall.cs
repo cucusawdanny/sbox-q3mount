@@ -1,3 +1,4 @@
+using static IdTech3.Q3Scale;
 namespace IdTech3;
 
 /// <summary>A bot with nothing under its feet falls, with the game's gravity, and is hurt by a hard landing.</summary>
@@ -6,7 +7,8 @@ public sealed partial class Bot
 	/// <summary>
 	/// The scene's gravity, so bots fall like everything else in s&box (the game's g_gravity is 800, as the scene's usually is).
 	/// </summary>
-	float Gravity => Scene?.PhysicsWorld is { } world && world.Gravity.Length > 1 ? world.Gravity.Length : 800;
+	// Quake III's own gravity (g_gravity 800), at the world scale
+	static float Gravity => Q3Scale.Gravity;
 
 	/// <summary>Bots fall when there is nothing under them (off only for tests).</summary>
 	public static bool Falls = true;
@@ -44,10 +46,10 @@ public sealed partial class Bot
 
 		var feet = WorldPosition;
 		// a bot on the ground follows it down a step or a slope (STEPSIZE 18) rather than falling off each stair
-		float below = _fallSpeed >= -1 ? 18 : 8;
+		float below = _fallSpeed >= -1 ? U( 18 ) : U( 8 );
 		// the ray starts a step above the feet: a bot left a few units inside the floor by a route step is lifted back
 		// onto it (from 8 above, the ray began inside the floor, found nothing and the bot fell through the map)
-		if ( _launched && Ground( feet + Vector3.Up * 18, feet + Vector3.Down * below ) is { Hit: true, StartedSolid: false } floor )
+		if ( _launched && Ground( feet + Vector3.Up * U( 18 ), feet + Vector3.Down * below ) is { Hit: true, StartedSolid: false } floor )
 		{
 			var platform = floor.GameObject?.Components.GetInAncestorsOrSelf<Bobbing>();
 			if ( platform is not null && platform != _deck ) { _deck = platform; _deckAt = WorldPosition - platform.WorldPosition; }
@@ -60,9 +62,9 @@ public sealed partial class Bot
 		}
 
 		bool wet = InLiquid();
-		_fallSpeed = wet ? MathF.Max( _fallSpeed - Gravity * 0.2f * Time.Delta, -120 ) : _fallSpeed - Gravity * Time.Delta;
+		_fallSpeed = wet ? MathF.Max( _fallSpeed - Gravity * 0.2f * Time.Delta, U( -120 ) ) : _fallSpeed - Gravity * Time.Delta;
 		var to = feet + (Vector3.Up * _fallSpeed + _drift) * Time.Delta;
-		if ( Ground( feet + Vector3.Up * 18, to ) is { Hit: true, StartedSolid: false } hit )
+		if ( Ground( feet + Vector3.Up * U( 18 ), to ) is { Hit: true, StartedSolid: false } hit )
 		{
 			WorldPosition = hit.EndPosition;
 			_drift = Vector3.Zero;
@@ -72,7 +74,7 @@ public sealed partial class Bot
 		}
 
 		// out of the world with nothing below: the game kills what falls out of the map
-		if ( _fallSpeed < -3000 && !wet )
+		if ( _fallSpeed < U( -3000 ) && !wet )
 		{
 			((IDamageable)this).OnDamage( new DamageInfo( 1000, GameObject, GameObject ) );
 			return true;
@@ -89,7 +91,7 @@ public sealed partial class Bot
 	void Land()
 	{
 		if ( InLiquid() ) return;
-		float delta = _fallSpeed * _fallSpeed * 0.0001f;
+		float delta = _fallSpeed * _fallSpeed / (S * S) * 0.0001f; // from the speed in Quake III units
 		if ( delta > 60 ) { Voice( "fall1" ); ((IDamageable)this).OnDamage( new DamageInfo( 10, GameObject, GameObject ) ); }
 		else if ( delta > 40 ) ((IDamageable)this).OnDamage( new DamageInfo( 5, GameObject, GameObject ) );
 	}
@@ -115,7 +117,7 @@ public sealed partial class Bot
 		bool onPad = _steps is not null && _step < _steps.Count && _steps[_step].Travel == IdTech3.Formats.AasTravel.JumpPad;
 		if ( (Travelling && !onPad) || !_launched ) return;
 		// a place it was sent to (not an item it chose) is gone on to after landing
-		_resume = onPad && _goal < 0 ? _steps[^1].To : null;
+		_resume = onPad && _goal < 0 ? _sentTo : null;
 		Stop();
 		_fallSpeed = velocity.z;
 		_drift = velocity.WithZ( 0 );
