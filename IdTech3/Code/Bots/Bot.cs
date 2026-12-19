@@ -799,7 +799,16 @@ public sealed partial class Bot : Component, Component.IDamageable
 
 		// every third team mate stays to guard unless there is a flag to chase
 		var mates = Registry<Bot>.All.Where( b => b.Team == Team ).OrderBy( b => b.GameObject.Id ).ToList();
-		bool guard = Order == Q3Order.Free && mates.IndexOf( this ) % 3 == 2;
+		// the team leader picks who guards each time the flags change (BotCTFOrders): the mate nearest its own base, one in
+		// three, so the guard is not always the same bot
+		var status = (own.AtHome, own.Carrier.IsValid(), enemy.Carrier.IsValid() ? enemy.Carrier.GameObject.Id : default);
+		if ( !Guards.TryGetValue( Team, out var pick ) || pick.Status != status || !pick.Bots.All( g => g.IsValid() ) )
+		{
+			var home = own.Home.WorldPosition;
+			var free = mates.Where( m => m.Order == Q3Order.Free && enemy.Carrier != m ).OrderBy( m => (m.WorldPosition - home).LengthSquared ).ToList();
+			Guards[Team] = pick = (status, free.Take( mates.Count / 3 ).ToList());
+		}
+		bool guard = Order == Q3Order.Free && pick.Bots.Contains( this );
 
 		Vector3? to = enemy.Carrier == this ? own.Home.WorldPosition
 			: !own.AtHome ? own.Position
@@ -886,6 +895,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	}
 
 	string _role;
+	static readonly Dictionary<int, ((bool, bool, Guid) Status, List<Bot> Bots)> Guards = new();
 	bool _announced;
 	TimeSince _alive;
 	TimeSince _teamSpoke = 100;
