@@ -110,7 +110,8 @@ public sealed class Missile : Component
 		_flying?.Stop();
 		var attacker = Owner.IsValid() ? Owner : GameObject;
 		direct?.OnDamage( new DamageInfo( Weapon.Damage * Scale, attacker, GameObject ) );
-		Effects.Explosion( Game, Weapon, at );
+		var surface = Velocity.LengthSquared > 1 ? Scene.Trace.Ray( at - Velocity.Normal * U( 8 ), at + Velocity.Normal * U( 16 ) ).WithoutTags( "player", "trigger" ).Run() : default;
+		Effects.Explosion( Game, Weapon, at, surface.Hit ? surface.Normal : default );
 		if ( direct is null && Velocity.LengthSquared > 1 )
 		{
 			var ahead = Velocity.Normal * U( 24 );

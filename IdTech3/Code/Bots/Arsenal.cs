@@ -178,9 +178,6 @@ public static class Arsenal
 					var b = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, hot, 4, 0.06f, 24.6f * 8 / 4f ).GetComponent<Q3Effect>();
 					b.Scroll = 7.2f;
 					b.Flicker = new Vector3( 1, 0.8f, 8.1f );
-					// the overbright bolt blooms blue around its white middle in the game: the same picture, wider and dim
-					var glow = Effects.Beam( game, "gfx/misc/lightning3", muzzle, end, new Color( 0.25f, 0.3f, 0.9f ), 20, 0.06f, 8 ).GetComponent<Q3Effect>();
-					glow.Scroll = -5;
 					// the game draws the bolt additive and overbright, so it blooms: a soft blue halo along it, and the
 					// lightning flash's light at the muzzle (weaponInfo flashDlightColor 0.6 0.6 1)
 					Effects.Light( muzzle, new Color( 0.6f, 0.6f, 1 ) * 2, 200, 0.06f );

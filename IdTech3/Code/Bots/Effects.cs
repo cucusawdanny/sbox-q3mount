@@ -379,15 +379,45 @@ public static class Effects
 		if ( model is null || model.IsError || Picture( data, "gfx/misc/teleportEffect2", true ) is not { } picture ) return;
 		// (the converted teleportEffect shader drew nothing: rgbGen entity has no colour here)
 		// drawn as the marks are (the path that shows), as opaque as the picture is bright: the added material drew nothing
-		_teleport ??= MarkMaterial( "teleport", picture, true );
+		// built each time: a material made before a scene load drew nothing after it
+		var material = AddMaterial( "teleport", Clear( data, "gfx/misc/teleportEffect2" ) ?? picture );
 		var renderer = go.AddComponent<ModelRenderer>();
 		renderer.Model = model;
-		renderer.MaterialOverride = _teleport;
+		renderer.MaterialOverride = material;
 		renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
 		go.AddComponent<Q3FadeModel>().Life = 0.5f;
 	}
 
-	static Material _teleport;
+
+	/// <summary>The picture with every alpha cleared: drawn premultiplied, that adds it to what is behind (GL_ONE GL_ONE).</summary>
+	static Texture Clear( GameData data, string name )
+	{
+		if ( data.FindImage( name ) is not { } path || data.LoadImage( path )?.ToRgba() is not { } image ) return null;
+		for ( int i = 3; i < image.Pixels.Length; i += 4 ) image.Pixels[i] = 0;
+		// tcMod scale 1 4: the flare repeats four times up the column, the rings the game shows
+		var tiled = new byte[image.Pixels.Length * 4];
+		for ( int k = 0; k < 4; k++ ) Array.Copy( image.Pixels, 0, tiled, k * image.Pixels.Length, image.Pixels.Length );
+		return Texture.Create( image.Width, image.Height * 4 ).WithData( tiled ).WithMips().Finish();
+	}
+
+	/// <summary>
+	/// An added material that draws: premultiplied blend (mode 4) over a picture with no alpha is GL_ONE GL_ONE.
+	/// (The additive mode built at run time drew nothing.) Fade it with Tint's colour, never its alpha.
+	/// </summary>
+	static Material AddMaterial( string key, Texture picture )
+	{
+		var material = Material.Create( $"q3plus_{key}", MaterialBuilder.ShaderPath );
+		material.SetFeature( "F_ID3_BLEND", 4 );
+		material.SetFeature( "F_ID3_SURFACE", 1 );
+		material.SetFeature( "F_RENDER_BACKFACES", 1 );
+		material.Set( "g_nId3Blend", 4 );
+		material.Set( "g_flId3StageCount", 1f );
+		material.Set( "g_vId3Params", new Vector4( 0, 128, 0, 1 ) );
+		material.Set( "Stage0", picture );
+		material.Set( "g_vS0Blend", new Vector4( (float)Formats.BlendFactor.One, (float)Formats.BlendFactor.One, 0, 1 ) );
+		material.Set( "g_vS0Gen", new Vector4( 0, 1, 1, 1 ) );
+		return material;
+	}
 
 	/// <summary>A picture added to what is behind it (GL_ONE GL_ONE), both sides drawn.</summary>
 	static Material AddedMaterial( string key, Texture picture )
@@ -406,7 +436,7 @@ public static class Effects
 	}
 
 	/// <summary>The animation of a missile going off.</summary>
-	public static void Explosion( string game, Q3Weapon weapon, Vector3 at )
+	public static void Explosion( string game, Q3Weapon weapon, Vector3 at, Vector3 normal = default )
 	{
 		var (pattern, size, colour) = weapon.Class switch
 		{
@@ -415,7 +445,9 @@ public static class Effects
 			"weapon_bfg" => ("models/weaphits/bfgboom/bfgboom_", 128f, new Color( 0.3f, 1, 0.3f )),
 			_ => (null, 24f, new Color( 0.3f, 0.3f, 1 ))
 		};
-		Light( at, colour * 6, size * 4f, 0.4f );
+		// out from the wall: a light in the wall's plane only grazes it (the game's dlight lit the wall round the hit)
+		var lit = normal.LengthSquared > 0.5f ? at + normal * U( 24 ) : at;
+		Light( lit, colour * 12, size * 8f, 0.4f );
 		if ( weapon.Class is "weapon_rocketlauncher" or "weapon_grenadelauncher" )
 		{
 			for ( int i = 0; i < 5; i++ )
@@ -433,7 +465,7 @@ public static class Effects
 		frames.RemoveAll( f => f is null );
 		if ( frames.Count == 0 ) return;
 
-		var go = Make( "explosion", at, pattern is null ? 0.2f : 0.5f );
+		var go = Make( "explosion", normal.LengthSquared > 0.5f ? at + normal * U( 12 ) : at, pattern is null ? 0.2f : 0.5f );
 		var sprite = go.AddComponent<SpriteRenderer>();
 		sprite.Sprite = SpriteOf( frames[0] );
 		sprite.Size = U( size );
@@ -502,6 +534,6 @@ public sealed class Q3FadeModel : Component
 
 	protected override void OnUpdate()
 	{
-		if ( GetComponent<ModelRenderer>() is { } r ) r.Tint = Color.White * MathF.Max( 0, 1 - _age / Life );
+		if ( GetComponent<ModelRenderer>() is { } r ) { float f = MathF.Max( 0, 1 - _age / Life ); r.Tint = new Color( f, f, f, 1 ); }
 	}
 }
