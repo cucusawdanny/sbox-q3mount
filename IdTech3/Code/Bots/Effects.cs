@@ -1,3 +1,4 @@
+using static IdTech3.Q3Scale;
 namespace IdTech3;
 
 /// <summary>Removes its object after a while, playing its pictures on the way.</summary>
@@ -173,13 +174,14 @@ public static class Effects
 	{
 		var light = Make( "flash", at, life ).AddComponent<PointLight>();
 		light.LightColor = colour;
-		light.Radius = radius;
+		light.Radius = U( radius );
 		light.Shadows = false;
 	}
 
 	/// <summary>A picture laid along the beam, scrolling like the game's lightning shader.</summary>
 	public static LineRenderer Beam( string game, string picture, Vector3 from, Vector3 to, Color colour, float width, float life, float repeat = 4 )
 	{
+		width = U( width );
 		var line = Make( "beam", from, life ).AddComponent<LineRenderer>();
 		line.UseVectorPoints = true;
 		line.VectorPoints = [from, to];
@@ -198,6 +200,7 @@ public static class Effects
 
 	public static void Beam( Vector3 from, Vector3 to, Color colour, float width, float life )
 	{
+		width = U( width );
 		var line = Make( "beam", from, life ).AddComponent<LineRenderer>();
 		line.UseVectorPoints = true;
 		line.VectorPoints = [from, to];
@@ -236,7 +239,7 @@ public static class Effects
 
 		var go = Make( "mark", at + normal * 0.3f, 10 );
 		go.WorldRotation = Rotation.LookAt( normal ) * Rotation.FromRoll( Sandbox.Game.Random.Float( 0, 360 ) );
-		go.WorldScale = size;
+		go.WorldScale = U( size );
 		go.AddComponent<ModelRenderer>().Model = model;
 
 		Marked.Enqueue( go );
@@ -308,14 +311,14 @@ public static class Effects
 			if ( model is null || model.IsError ) continue;
 
 			// LE_FRAGMENT: five to eight seconds, the last one spent sinking into the floor
-			var go = Make( "gib", at + Vector3.Random * 12, 5 + Sandbox.Game.Random.Float( 0, 3 ) );
+			var go = Make( "gib", at + Vector3.Random * U( 12 ), 5 + Sandbox.Game.Random.Float( 0, 3 ) );
 			go.AddComponent<ModelRenderer>().Model = model;
 			var gib = go.AddComponent<Q3Gib>();
-			gib.Velocity = Vector3.Random.WithZ( 0 ) * 220 + Vector3.Up * Sandbox.Game.Random.Float( 150, 420 );
+			gib.Velocity = U( Vector3.Random.WithZ( 0 ) * 220 + Vector3.Up * Sandbox.Game.Random.Float( 150, 420 ) );
 			gib.Game = game;
 		}
 		// the burst of blood where the body was (CG_GibPlayer starts with a blood explosion)
-		for ( int i = 0; i < 4; i++ ) Blood( game, at + Vector3.Random * 16, 32 );
+		for ( int i = 0; i < 4; i++ ) Blood( game, at + Vector3.Random * U( 16 ), 32 );
 		if ( data.PositionalSound( "sound/player/gibsplt1.wav" ) is { } sound ) Emit( sound, at );
 	}
 
@@ -329,7 +332,7 @@ public static class Effects
 		var go = Make( "blood", at, 0.5f );
 		var sprite = go.AddComponent<SpriteRenderer>();
 		sprite.Sprite = SpriteOf( frames[0] );
-		sprite.Size = size;
+		sprite.Size = U( size );
 		sprite.Lighting = false;
 		go.GetComponent<Q3Effect>().Frames = frames.Select( SpriteOf ).ToArray();
 	}
@@ -341,7 +344,7 @@ public static class Effects
 		var go = Make( "blood trail", at, 2f );
 		var sprite = go.AddComponent<SpriteRenderer>();
 		sprite.Sprite = SpriteOf( picture );
-		sprite.Size = 8;
+		sprite.Size = U( 8 );
 		sprite.Lighting = false;
 		go.GetComponent<Q3Effect>().Fade = 1;
 	}
@@ -355,7 +358,7 @@ public static class Effects
 			Marks[key] = model = Quad( MarkMaterial( key, picture, true ) ); // bloodMark is alpha-blended (GL_SRC_ALPHA)
 		var go = Make( "mark", at + normal * 0.3f, 10 );
 		go.WorldRotation = Rotation.LookAt( normal ) * Rotation.FromRoll( Sandbox.Game.Random.Float( 0, 360 ) );
-		go.WorldScale = Sandbox.Game.Random.Float( 16, 24 );
+		go.WorldScale = U( Sandbox.Game.Random.Float( 16, 24 ) );
 		go.AddComponent<ModelRenderer>().Model = model;
 		Marked.Enqueue( go );
 	}
@@ -370,8 +373,8 @@ public static class Effects
 		Play( game, "sound/world/telein.wav", feet );
 		// CG_SpawnEffect: telep.md3 drawn with teleportEffect (teleportEffect2 added, GL_ONE GL_ONE), fading out over
 		// half a second, 16 below the player origin. Its own surface material drew it as an opaque orange column
-		var go = Make( "teleport", feet + Vector3.Up * 8, 0.5f );
-		Light( feet + Vector3.Up * 32, new Color( 1f, 0.6f, 0.55f ) * 2, 160, 0.4f );
+		var go = Make( "teleport", feet + Vector3.Up * U( 8 ), 0.5f );
+		Light( feet + Vector3.Up * U( 32 ), new Color( 1f, 0.6f, 0.55f ) * 2, 160, 0.4f );
 		var model = Model.Load( data.ResourcePath( "models/misc/telep.md3", ".vmdl" ) );
 		if ( model is null || model.IsError || Picture( data, "gfx/misc/teleportEffect2", true ) is not { } picture ) return;
 		// (the converted teleportEffect shader drew nothing: rgbGen entity has no colour here)
@@ -416,7 +419,7 @@ public static class Effects
 		if ( weapon.Class is "weapon_rocketlauncher" or "weapon_grenadelauncher" )
 		{
 			for ( int i = 0; i < 5; i++ )
-				WeaponFx.Smoke( game, at + Vector3.Random * 16, 20, 30, 1f, 0.3f, Vector3.Random.WithZ( 0 ) * 30 + Vector3.Up * 40 );
+				WeaponFx.Smoke( game, at + Vector3.Random * U( 16 ), 20, 30, 1f, 0.3f, Vector3.Random.WithZ( 0 ) * 30 + Vector3.Up * 40 );
 		}
 
 		if ( GameData.Find( game ) is not { } data ) return;
@@ -433,7 +436,7 @@ public static class Effects
 		var go = Make( "explosion", at, pattern is null ? 0.2f : 0.5f );
 		var sprite = go.AddComponent<SpriteRenderer>();
 		sprite.Sprite = SpriteOf( frames[0] );
-		sprite.Size = size;
+		sprite.Size = U( size );
 		sprite.Additive = true;
 		sprite.Lighting = false;
 		go.GetComponent<Q3Effect>().Frames = frames.Select( SpriteOf ).ToArray();
@@ -459,7 +462,7 @@ public sealed class Q3Gib : Component
 		if ( GetComponent<Q3Effect>() is not { } fx ) return;
 		float left = fx.Life - _age;
 		if ( left >= 1 ) return;
-		float sink = (1 - MathF.Max( 0, left )) * 16;
+		float sink = (1 - MathF.Max( 0, left )) * U( 16 );
 		WorldPosition -= Vector3.Up * (sink - _sunk);
 		_sunk = sink;
 	}
@@ -467,11 +470,11 @@ public sealed class Q3Gib : Component
 	protected override void OnFixedUpdate()
 	{
 		if ( Velocity == Vector3.Zero ) return;
-		Velocity += Vector3.Down * 800 * Time.Delta;
+		Velocity += Vector3.Down * Q3Scale.Gravity * Time.Delta;
 		var next = WorldPosition + Velocity * Time.Delta;
 		var hit = Scene.Trace.Ray( WorldPosition, next ).WithoutTags( "npc", "trigger", "missile", "player" ).Run();
 		// a trail of blood while it flies (LEF_PUFF_DONT_SCALE bloodTrail every 50 ms) and a stain where it hits
-		if ( Game is not null && _nextTrail && Velocity.Length > 60 )
+		if ( Game is not null && _nextTrail && Velocity.Length > U( 60 ) )
 		{
 			_nextTrail = 0.05f;
 			Effects.BloodTrail( Game, WorldPosition );
@@ -480,8 +483,8 @@ public sealed class Q3Gib : Component
 		{
 			if ( Game is not null && _marks++ < 2 ) Effects.BloodMark( Game, hit.HitPosition, hit.Normal );
 			Velocity = Vector3.Reflect( Velocity, hit.Normal ) * 0.4f;
-			if ( Velocity.Length < 60 && hit.Normal.z > 0.7f ) Velocity = Vector3.Zero;
-			next = hit.HitPosition + hit.Normal * 2;
+			if ( Velocity.Length < U( 60 ) && hit.Normal.z > 0.7f ) Velocity = Vector3.Zero;
+			next = hit.HitPosition + hit.Normal * U( 2 );
 		}
 		WorldPosition = next;
 		WorldRotation *= Rotation.From( 400 * Time.Delta, 250 * Time.Delta, 0 );

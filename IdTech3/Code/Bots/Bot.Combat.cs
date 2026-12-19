@@ -1,9 +1,10 @@
+using static IdTech3.Q3Scale;
 namespace IdTech3;
 
 /// <summary>How a bot behaves once there is someone to fight, from its character file.</summary>
 public sealed partial class Bot
 {
-	const float FightRange = 900;
+	static float FightRange => U( 900 );
 
 	Vector3 _lastSeen;
 	TimeUntil _turnAway;
@@ -73,11 +74,11 @@ public sealed partial class Bot
 	{
 		float dz = Time.Delta > 0 ? (WorldPosition.z - _lastZ) / Time.Delta : 0;
 		_lastZ = WorldPosition.z;
-		if ( dz > -80 ) { _screamed = false; return; }
-		if ( _screamed || dz > -300 || Powered( "item_flight" ) || !_nextScreamLook ) return;
+		if ( dz > U( -80 ) ) { _screamed = false; return; }
+		if ( _screamed || dz > U( -300 ) || Powered( "item_flight" ) || !_nextScreamLook ) return;
 		_nextScreamLook = 0.1f;
 		if ( Scene.GetAllComponents<Speaker>().Any( s => s.CharacterSound?.StartsWith( "falling" ) == true ) ) return;
-		var below = Scene.Trace.Ray( WorldPosition, WorldPosition + Vector3.Down * 400 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "npc", "player", "trigger" ).Run();
+		var below = Scene.Trace.Ray( WorldPosition, WorldPosition + Vector3.Down * U( 400 ) ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "npc", "player", "trigger" ).Run();
 		if ( below.Hit ) return;
 		_screamed = true;
 		Voice( "falling1" );
@@ -111,7 +112,7 @@ public sealed partial class Bot
 
 		var heading = shooter.WorldPosition - WorldPosition;
 		var alert = Math.Clamp( Trait( "CHARACTERISTIC_ALERTNESS", 0.5f ), 0, 1 );
-		if ( heading.Length > 600 + 900 * alert ) return;
+		if ( heading.Length > U( 600 + 900 * alert ) ) return;
 
 		_nextHear = 3;
 		Noise = shooter.WorldPosition;
@@ -159,19 +160,19 @@ public sealed partial class Bot
 			if ( tries > 0 ) _side = -_side;
 			side = Vector3.Cross( aim.WithZ( 0 ).Normal, Vector3.Up ) * _side;
 			var chest = Origin;
-			var wall = Scene.Trace.Ray( chest, chest + side * 32 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile", "playerclip" ).Run();
+			var wall = Scene.Trace.Ray( chest, chest + side * U( 32 ) ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile", "playerclip" ).Run();
 			next = WorldPosition + side * Speed * (0.4f + skill * 0.5f) * Time.Delta;
-			floor = Scene.Trace.Ray( next + side * 16 + Vector3.Up * 24, next + side * 16 - Vector3.Up * 32 )
+			floor = Scene.Trace.Ray( next + side * U( 16 ) + Vector3.Up * U( 24 ), next + side * U( 16 ) - Vector3.Up * U( 32 ) )
 				.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile", "npc" ).Run();
 			// only floor a step away counts: a lower floor is a ledge (bots strafed off q3dm1's and fell for ever)
-			open = !wall.Hit && floor.Hit && !floor.StartedSolid && MathF.Abs( floor.HitPosition.z - WorldPosition.z ) <= 18;
+			open = !wall.Hit && floor.Hit && !floor.StartedSolid && MathF.Abs( floor.HitPosition.z - WorldPosition.z ) <= U( 18 );
 			// and floor right under the feet at the new spot, not only a little way beyond it (Visor strafed off q3dm1's
 			// ledges, standing out over the edge)
 			if ( open )
 			{
-				var under = Scene.Trace.Ray( next + Vector3.Up * 24, next - Vector3.Up * 24 )
+				var under = Scene.Trace.Ray( next + Vector3.Up * U( 24 ), next - Vector3.Up * U( 24 ) )
 					.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "missile", "npc" ).Run();
-				open = under.Hit && !under.StartedSolid && MathF.Abs( under.HitPosition.z - WorldPosition.z ) <= 18;
+				open = under.Hit && !under.StartedSolid && MathF.Abs( under.HitPosition.z - WorldPosition.z ) <= U( 18 );
 			}
 		}
 		if ( !open )

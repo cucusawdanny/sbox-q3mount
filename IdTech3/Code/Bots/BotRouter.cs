@@ -1,3 +1,4 @@
+using static IdTech3.Q3Scale;
 using IdTech3.Formats;
 using Sandbox.Navigation;
 
@@ -61,12 +62,12 @@ public sealed class AasRouter( AasFile aas ) : IBotRouter
 		float seconds = 0;
 		foreach ( var r in route )
 		{
-			seconds += (r.Start - at).Length / 320 + r.Time / 100f;
+			seconds += (r.Start - at).Length / U( 320 ) + r.Time / 100f;
 			steps.Add( new BotStep( AasTravel.Walk, r.Start, 0 ) );
 			steps.Add( new BotStep( r.Travel, r.End, r.Time ) );
 			at = r.End;
 		}
-		seconds += (to - at).Length / 320;
+		seconds += (to - at).Length / U( 320 );
 		steps.Add( new BotStep( AasTravel.Walk, to, 0 ) );
 		return (steps, seconds);
 	}
@@ -84,7 +85,7 @@ public sealed class AasRouter( AasFile aas ) : IBotRouter
 	AasReach? ThrownThrough( Vector3 item )
 	{
 		AasReach? best = null;
-		float bestMiss = 40;
+		float bestMiss = U( 40 );
 		foreach ( var r in aas.Reachability )
 		{
 			if ( r.Travel != AasTravel.JumpPad ) continue;
@@ -99,12 +100,12 @@ public sealed class AasRouter( AasFile aas ) : IBotRouter
 				{
 					float time = p * 3;
 					at = r.Start + t.Velocity * time + Vector3.Down * (0.5f * t.Gravity * time * time);
-					if ( at.z < r.End.z - 64 && time > 0.2f ) break;
+					if ( at.z < r.End.z - U( 64 ) && time > 0.2f ) break;
 				}
-				else at = Vector3.Lerp( r.Start, r.End, p ) + Vector3.Up * (96 * 4 * p * (1 - p));
+				else at = Vector3.Lerp( r.Start, r.End, p ) + Vector3.Up * (U( 96 ) * 4 * p * (1 - p));
 				var miss = item - at;
 				// as a bot's pickup reach: 36 across, 56 up or down
-				if ( MathF.Abs( miss.z ) > 56 ) continue;
+				if ( MathF.Abs( miss.z ) > U( 56 ) ) continue;
 				float across = miss.WithZ( 0 ).Length;
 				if ( across < bestMiss ) { bestMiss = across; best = r; }
 			}
@@ -122,18 +123,18 @@ public sealed class AasRouter( AasFile aas ) : IBotRouter
 		for ( int step = 0; step <= 32; step++ )
 		{
 			// 0, +4, -4, +8, -8 ... 64 either way
-			var point = item + Vector3.Up * ((step + 1) / 2 * (step % 2 == 1 ? 4 : -4));
+			var point = item + Vector3.Up * U( (step + 1) / 2 * (step % 2 == 1 ? 4 : -4) );
 			int area = aas.AreaAt( point );
 			if ( area == 0 ) continue;
 			if ( aas.Areas[area].ReachCount > 0 ) return point;
 			any ??= point;
 		}
 		// over a dead spot: look to the sides for an area that leads somewhere
-		foreach ( var reach in new[] { 24f, 48f } )
+		foreach ( var reach in new[] { U( 24 ), U( 48 ) } )
 		{
 			for ( int i = 0; i < 8; i++ )
 			{
-				var point = item + Rotation.FromYaw( i * 45 ).Forward * reach + Vector3.Up * 24;
+				var point = item + Rotation.FromYaw( i * 45 ).Forward * reach + Vector3.Up * U( 24 );
 				int area = aas.AreaAt( point );
 				if ( area != 0 && aas.Areas[area].ReachCount > 0 ) return point;
 			}
@@ -149,7 +150,7 @@ public sealed class AasRouter( AasFile aas ) : IBotRouter
 	{
 		int area = aas.AreaAt( origin );
 		if ( area != 0 && aas.Areas[area].ReachCount > 0 ) return origin;
-		return aas.Areas.Where( a => a.ReachCount > 0 && (a.Center - origin).Length < 384 )
+		return aas.Areas.Where( a => a.ReachCount > 0 && (a.Center - origin).Length < U( 384 ) )
 			.OrderBy( a => (a.Center - origin).LengthSquared ).Select( a => (Vector3?)a.Center ).FirstOrDefault();
 	}
 }
@@ -184,7 +185,7 @@ public sealed class NavMeshRouter : IBotRouter
 			if ( !pad.UseTarget ) continue;
 			// the target is the top of the arc, so it comes down about as far again beyond it
 			var beyond = pad.Target + (pad.Target - at).WithZ( 0 );
-			var floor = scene.Trace.Ray( beyond + Vector3.Up * 32, beyond + Vector3.Down * 2048 ).Run();
+			var floor = scene.Trace.Ray( beyond + Vector3.Up * U( 32 ), beyond + Vector3.Down * U( 2048 ) ).Run();
 			_links.Add( new BotLink( AasTravel.JumpPad, at, floor.Hit ? floor.HitPosition : pad.Target ) );
 		}
 
@@ -207,11 +208,11 @@ public sealed class NavMeshRouter : IBotRouter
 		if ( _walks.TryGetValue( (from, to), out var known ) ) return known;
 
 		List<Vector3> points = null;
-		if ( _mesh.GetClosestPoint( from, 96 ) is { } start && _mesh.GetClosestPoint( to, 96 ) is { } end )
+		if ( _mesh.GetClosestPoint( from, U( 96 ) ) is { } start && _mesh.GetClosestPoint( to, U( 96 ) ) is { } end )
 		{
 			var path = _mesh.CalculatePath( new CalculatePathRequest { Start = start, Target = end } );
 			// a partial path stops short of the goal
-			if ( path.IsValid && path.Points.Count > 0 && (path.Points[^1].Position - end).Length <= 48 )
+			if ( path.IsValid && path.Points.Count > 0 && (path.Points[^1].Position - end).Length <= U( 48 ) )
 				points = path.Points.Select( p => p.Position ).ToList();
 		}
 		return _walks[(from, to)] = points;
@@ -225,7 +226,7 @@ public sealed class NavMeshRouter : IBotRouter
 			length += (p - from).Length;
 			from = p;
 		}
-		return length / 320;
+		return length / U( 320 );
 	}
 
 	public (List<BotStep> Steps, float Seconds)? Route( Vector3 from, Vector3 to, bool tricks = false )

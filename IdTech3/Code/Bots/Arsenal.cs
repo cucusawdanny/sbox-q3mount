@@ -1,16 +1,20 @@
+using static IdTech3.Q3Scale;
 namespace IdTech3;
 
 /// <summary>One Quake III weapon. Distances are map units, times seconds.</summary>
 public sealed record Q3Weapon( string Class, string Name, string Inventory, string AmmoInventory, float Interval, float Damage )
 {
 	/// <summary>Shots land at once within this range; 0 for weapons that launch a missile.</summary>
-	public float Range { get; init; }
+	public float Range { get => _range * Q3Scale.S; init => _range = value; }
+	readonly float _range;
 	public int Pellets { get; init; } = 1;
 	public float Spread { get; init; }
 	/// <summary>Missile speed; 0 for instant hits.</summary>
-	public float Speed { get; init; }
+	public float Speed { get => _speed * Q3Scale.S; init => _speed = value; }
+	readonly float _speed;
 	public float SplashDamage { get; init; }
-	public float SplashRadius { get; init; }
+	public float SplashRadius { get => _splash * Q3Scale.S; init => _splash = value; }
+	readonly float _splash;
 	/// <summary>Grenades fall, bounce and go off on a fuse.</summary>
 	public bool Lobbed { get; init; }
 	public string Missile { get; init; }
@@ -96,7 +100,7 @@ public static class Arsenal
 		if ( victim?.Components.GetInAncestorsOrSelf<PlayerController>() is { IsProxy: false } player && player.Body.IsValid() )
 		{
 			player.PreventGrounding( 0.1f );
-			player.Body.Velocity += direction * MathF.Min( damage, 200 ) * 5;
+			player.Body.Velocity += direction * U( MathF.Min( damage, 200 ) * 5 );
 		}
 	}
 
@@ -108,7 +112,7 @@ public static class Arsenal
 
 		if ( weapon.Class == "weapon_lightning" ) Buzzing( game, weapon.FireSound, owner, eye );
 		else Effects.Play( game, weapon.FireSound, owner );
-		var muzzle = eye + aim * 24 + Vector3.Cross( aim, Vector3.Up ).Normal * 8 + Vector3.Down * 8;
+		var muzzle = eye + U( aim * 24 + Vector3.Cross( aim, Vector3.Up ).Normal * 8 + Vector3.Down * 8 );
 		if ( weapon.Range != Gauntlet.Range ) Effects.Light( muzzle, WeaponFx.FlashColour( weapon ) * 2, 140, 0.06f );
 
 		// a bot's gun is part of its body model, so its flash is a model of its own for a moment at the muzzle
@@ -124,7 +128,7 @@ public static class Arsenal
 		if ( weapon.Class is "weapon_machinegun" or "weapon_shotgun" && owner.Components.GetInAncestorsOrSelf<PlayerController>() is not null )
 		{
 			var right = Vector3.Cross( aim, Vector3.Up ).Normal;
-			WeaponFx.Shell( game, weapon, eye + aim * 14 + right * 6 + Vector3.Down * 4, right, Vector3.Up );
+			WeaponFx.Shell( game, weapon, eye + U( aim * 14 + right * 6 + Vector3.Down * 4 ), right, Vector3.Up );
 		}
 
 		if ( weapon.Speed > 0 )
@@ -184,11 +188,11 @@ public static class Arsenal
 					break;
 				// CG_Bullet: four shots in ten draw a tracer (cg_tracerChance 0.4), a 100 unit streak of gfx/misc/tracer, one
 				// unit wide, at a random point on the way, for one frame; the shotgun's pellets draw none
-				case "weapon_machinegun" when Sandbox.Game.Random.Float() < 0.4f && (end - muzzle).Length > 100:
+				case "weapon_machinegun" when Sandbox.Game.Random.Float() < 0.4f && (end - muzzle).Length > U( 100 ):
 				{
 					var along = (end - muzzle).Normal;
-					var from = muzzle + along * Sandbox.Game.Random.Float( 0, (end - muzzle).Length - 100 );
-					Effects.Beam( game, "gfx/misc/tracer2", from, from + along * 100, Color.White, 1, 0.02f, 100 );
+					var from = muzzle + along * Sandbox.Game.Random.Float( 0, (end - muzzle).Length - U( 100 ) );
+					Effects.Beam( game, "gfx/misc/tracer2", from, from + along * U( 100 ), Color.White, 1, 0.02f, 100 );
 				}
 					break;
 			}

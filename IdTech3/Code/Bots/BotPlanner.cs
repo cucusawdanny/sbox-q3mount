@@ -1,3 +1,4 @@
+using static IdTech3.Q3Scale;
 using IdTech3.Formats;
 
 namespace IdTech3;
@@ -62,10 +63,10 @@ public sealed class BotPlanner
 	{
 		// rank by straight-line distance first, then route only to the best few
 		var ranked = Enumerable.Range( 0, _goals.Count )
-			.Where( i => _skipUntil.GetValueOrDefault( i ) <= now && (_available( i ) || Soon( i )) && (_goals[i].Position - origin).Length > 48 )
+			.Where( i => _skipUntil.GetValueOrDefault( i ) <= now && (_available( i ) || Soon( i )) && (_goals[i].Position - origin).Length > U( 48 ) )
 			.Select( i => (Index: i, Appeal: Appeal( _goals[i].ClassName )) )
 			.Where( c => c.Appeal > 0 )
-			.OrderByDescending( c => c.Appeal / (1 + (_goals[c.Index].Position - origin).Length / (320 * HalfAppeal)) )
+			.OrderByDescending( c => c.Appeal / (1 + (_goals[c.Index].Position - origin).Length / (U( 320 ) * HalfAppeal)) )
 			.Take( 12 );
 
 		(int Goal, List<BotStep> Steps)? best = null;
@@ -92,12 +93,12 @@ public sealed class BotPlanner
 	{
 		(int Goal, List<BotStep> Steps)? best = null;
 		float bestScore = 0;
-		float reach = seconds * 320 * 1.2f;
+		float reach = seconds * U( 320 ) * 1.2f;
 		for ( int i = 0; i < _goals.Count; i++ )
 		{
 			if ( i == current || !_available( i ) || _skipUntil.GetValueOrDefault( i ) > now ) continue;
 			float straight = (_goals[i].Position - origin).Length;
-			if ( straight > reach || straight < 24 ) continue;
+			if ( straight > reach || straight < U( 24 ) ) continue;
 			float appeal = Appeal( _goals[i].ClassName );
 			if ( appeal <= 0 ) continue;
 			if ( _router.Route( origin, _goals[i].Position, false ) is not { } path || path.Seconds > seconds ) continue;
@@ -111,7 +112,7 @@ public sealed class BotPlanner
 
 	/// <summary>The bot is at a big item that returns within seconds.</summary>
 	public bool WaitingAt( int goal, Vector3 origin ) =>
-		Eta is not null && goal < _goals.Count && Worth( _goals[goal].ClassName ) && !_available( goal ) && Eta( goal ) < 12 && (_goals[goal].Position - origin).Length < 64;
+		Eta is not null && goal < _goals.Count && Worth( _goals[goal].ClassName ) && !_available( goal ) && Eta( goal ) < 12 && (_goals[goal].Position - origin).Length < U( 64 );
 
 	bool Soon( int goal ) => Eta is not null && Worth( _goals[goal].ClassName ) && Eta( goal ) < 25;
 

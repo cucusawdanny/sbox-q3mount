@@ -1,3 +1,4 @@
+using static IdTech3.Q3Scale;
 namespace IdTech3;
 
 /// <summary>An item on the map: can be taken, and comes back after its respawn time.</summary>
@@ -29,7 +30,7 @@ public sealed class ItemSpot : Component
 		if ( Dropped || Suspended || _settled ) return;
 		_settled = true;
 		var from = WorldPosition;
-		var hit = Scene.Trace.Box( BBox.FromPositionAndSize( Vector3.Zero, 30 ), from, from + Vector3.Down * 4096 )
+		var hit = Scene.Trace.Box( BBox.FromPositionAndSize( Vector3.Zero, U( 30 ) ), from, from + Vector3.Down * U( 4096 ) )
 			.WithoutTags( "npc", "player", "trigger" ).Run();
 		if ( hit.Hit && !hit.StartedSolid && hit.EndPosition.z < from.z ) WorldPosition = hit.EndPosition;
 	}
@@ -40,11 +41,11 @@ public sealed class ItemSpot : Component
 	public static void Drop( string game, string className, Vector3 from )
 	{
 		if ( className is "weapon_gauntlet" or "weapon_machinegun" || GameData.Find( game ) is not { } data ) return;
-		var floor = Sandbox.Game.ActiveScene.Trace.Ray( from, from + Vector3.Down * 1024 ).WithoutTags( "npc", "player", "trigger" ).Run();
+		var floor = Sandbox.Game.ActiveScene.Trace.Ray( from, from + Vector3.Down * U( 1024 ) ).WithoutTags( "npc", "player", "trigger" ).Run();
 		if ( !floor.Hit ) return;
 
 		var spot = new GameObject( true, $"dropped {className}" ) { Flags = GameObjectFlags.NotSaved };
-		spot.WorldPosition = floor.HitPosition + Vector3.Up * 16;
+		spot.WorldPosition = floor.HitPosition + Vector3.Up * U( 16 );
 		var marker = spot.AddComponent<ItemSpot>();
 		marker.ClassName = className;
 		marker.Game = game;
@@ -108,8 +109,8 @@ public sealed class ItemSpot : Component
 
 		foreach ( var player in Scene.GetAllComponents<PlayerController>() )
 		{
-			var offset = player.WorldPosition + Vector3.Up * 24 - WorldPosition;
-			if ( player.IsProxy || offset.WithZ( 0 ).LengthSquared > 36 * 36 || MathF.Abs( offset.z ) > 56 ) continue;
+			var offset = player.WorldPosition + Vector3.Up * U( 24 ) - WorldPosition;
+			if ( player.IsProxy || offset.WithZ( 0 ).LengthSquared > U( 36 ) * U( 36 ) || MathF.Abs( offset.z ) > U( 56 ) ) continue;
 			if ( !gear )
 			{
 				if ( !Heal( player.GameObject ) ) continue;

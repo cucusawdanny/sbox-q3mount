@@ -1,3 +1,4 @@
+using static IdTech3.Q3Scale;
 namespace IdTech3;
 
 public enum MoverKind { Door, Button, Plat, RotatingDoor }
@@ -272,11 +273,11 @@ public sealed class MoverTrigger : Component, Component.ITriggerListener
 	void TouchBots()
 	{
 		if ( !Mover.IsValid() || GetComponent<BoxCollider>() is not { } box ) return;
-		var half = box.Scale * 0.5f + new Vector3( 16, 16, 0 );
+		var half = box.Scale * 0.5f + U( new Vector3( 16, 16, 0 ) );
 		foreach ( var bot in Scene.GetAllComponents<Bot>() )
 		{
-			var at = WorldTransform.PointToLocal( bot.WorldPosition + Vector3.Up * 24 ) - box.Center;
-			if ( bot.Alive && MathF.Abs( at.x ) < half.x && MathF.Abs( at.y ) < half.y && MathF.Abs( at.z ) < half.z + 32 )
+			var at = WorldTransform.PointToLocal( bot.WorldPosition + Vector3.Up * U( 24 ) ) - box.Center;
+			if ( bot.Alive && MathF.Abs( at.x ) < half.x && MathF.Abs( at.y ) < half.y && MathF.Abs( at.z ) < half.z + U( 32 ) )
 				Mover.Touched( bot.GameObject );
 		}
 	}

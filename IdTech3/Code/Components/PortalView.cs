@@ -1,3 +1,4 @@
+using static IdTech3.Q3Scale;
 namespace IdTech3;
 
 /// <summary>
@@ -7,7 +8,7 @@ namespace IdTech3;
 [Title( "idTech3 Portal View" ), Category( "idTech3" ), Icon( "preview" )]
 public sealed class PortalView : Component
 {
-	const float Range = 1200;
+	static float Range => U( 1200 );
 	const int Sides = 24;
 
 	[Property] public Vector3 CameraPosition { get; set; }
@@ -28,7 +29,7 @@ public sealed class PortalView : Component
 		_camera.IsMainCamera = false;
 		_camera.Priority = -10;
 		_camera.FieldOfView = 90;
-		_camera.ZNear = 4;
+		_camera.ZNear = U( 4 );
 		_camera.RenderTarget = picture;
 
 		var sheet = new GameObject( GameObject, true, "portal sheet" ) { Flags = GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked };

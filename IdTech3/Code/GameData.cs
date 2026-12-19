@@ -37,6 +37,9 @@ public sealed class GameData
 
 	public string Ident => Mount.Ident;
 
+	/// <summary>World units per game unit: the Quake III world scale, 1 for the other games.</summary>
+	public float WorldScale => Ident == "quake3" ? Q3Scale.S : 1;
+
 	/// <summary>"ident/dir", which components store to find their game data again.</summary>
 	public string Key => $"{Ident}/{Dir}";
 

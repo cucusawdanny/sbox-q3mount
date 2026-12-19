@@ -1,3 +1,4 @@
+using static IdTech3.Q3Scale;
 namespace IdTech3;
 
 /// <summary>What a Quake III weapon looks and sounds like beyond its damage: flashes, smoke, sparks, shells, rings.</summary>
@@ -22,14 +23,14 @@ public static class WeaponFx
 		var go = Effects.Make( "smoke", at, life );
 		var sprite = go.AddComponent<SpriteRenderer>();
 		sprite.Sprite = Effects.SpriteOf( picture );
-		sprite.Size = size;
+		sprite.Size = U( size );
 		sprite.Color = new Color( 0.75f, 0.75f, 0.75f, alpha );
 		sprite.Lighting = false;
 		sprite.Shadows = false;
 		var effect = go.GetComponent<Q3Effect>();
-		effect.Grow = grow;
+		effect.Grow = U( grow );
 		effect.Fade = alpha;
-		effect.Drift = drift;
+		effect.Drift = U( drift );
 	}
 
 	/// <summary>A flash of additive light on a picture, optionally turning through its animation.</summary>
@@ -43,7 +44,7 @@ public static class WeaponFx
 		var go = Effects.Make( "glow", at, life );
 		var sprite = go.AddComponent<SpriteRenderer>();
 		sprite.Sprite = sprites[0];
-		sprite.Size = size;
+		sprite.Size = U( size );
 		sprite.Additive = true;
 		sprite.Lighting = false;
 		sprite.Shadows = false;
@@ -58,7 +59,7 @@ public static class WeaponFx
 	/// <summary>What a shot leaves where it lands: a spark, a puff, a ring, a crackle and the sound of it.</summary>
 	public static void Impact( string game, Q3Weapon weapon, Vector3 at, Vector3 normal, bool loud )
 	{
-		var spot = at + normal * 2;
+		var spot = at + normal * U( 2 );
 		switch ( weapon.Class )
 		{
 			case "weapon_machinegun" or "weapon_shotgun":
@@ -86,28 +87,28 @@ public static class WeaponFx
 		if ( GameData.Find( game ) is not { } data || Effects.Picture( data, "gfx/misc/raildisc_mono2", true ) is not { } disc ) return;
 		var axis = to - from;
 		float length = axis.Length;
-		if ( length < 64 ) return;
+		if ( length < U( 64 ) ) return;
 		axis /= length;
 		var side = Vector3.Cross( axis, Vector3.Up ).Normal;
 		var up = Vector3.Cross( side, axis );
 		var sprite = Effects.SpriteOf( disc );
 
-		const float Step = 28;
+		float Step = U( 28 );
 		int count = Math.Min( 48, (int)(length / Step) );
 		for ( int i = 1; i < count; i++ )
 		{
 			float angle = i * 0.55f;
-			var at = from + axis * (i * Step) + (side * MathF.Cos( angle ) + up * MathF.Sin( angle )) * 5;
+			var at = from + axis * (i * Step) + (side * MathF.Cos( angle ) + up * MathF.Sin( angle )) * U( 5 );
 			var go = Effects.Make( "rail ring", at, 0.9f );
 			var renderer = go.AddComponent<SpriteRenderer>();
 			renderer.Sprite = sprite;
-			renderer.Size = 5;
+			renderer.Size = U( 5 );
 			renderer.Additive = true;
 			renderer.Lighting = false;
 			renderer.Shadows = false;
 			var effect = go.GetComponent<Q3Effect>();
 			effect.Fade = 1;
-			effect.Grow = 6;
+			effect.Grow = U( 6 );
 		}
 	}
 
@@ -122,6 +123,6 @@ public static class WeaponFx
 		if ( Q3Settings.BrassTime <= 0 ) return;
 		var go = Effects.Make( "shell", at, Q3Settings.BrassTime / 1000 );
 		go.AddComponent<ModelRenderer>().Model = model;
-		go.AddComponent<Q3Gib>().Velocity = right * Sandbox.Game.Random.Float( 60, 120 ) + up * Sandbox.Game.Random.Float( 60, 140 );
+		go.AddComponent<Q3Gib>().Velocity = U( right * Sandbox.Game.Random.Float( 60, 120 ) + up * Sandbox.Game.Random.Float( 60, 140 ) );
 	}
 }

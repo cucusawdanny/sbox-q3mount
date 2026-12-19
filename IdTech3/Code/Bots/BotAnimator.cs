@@ -1,3 +1,4 @@
+using static IdTech3.Q3Scale;
 using IdTech3.Formats;
 
 namespace IdTech3;
@@ -118,11 +119,11 @@ public sealed class BotAnimator : Component
 		// like cg_players (a player wearing a Q3 body, a corpse)
 		var delta = WorldPosition - _last;
 		_last = WorldPosition;
-		var raw = delta.Length > 400 ? Vector3.Zero : delta / Time.Delta;
+		var raw = delta.Length > U( 400 ) ? Vector3.Zero : delta / Time.Delta;
 		if ( Components.Get<Bot>() is { } bot ) _velocity = bot.Alive ? bot.Velocity : Vector3.Zero;
 		else _velocity = Vector3.Lerp( _velocity, raw, Math.Min( 1, Time.Delta * 12 ) );
 		float speed = _velocity.WithZ( 0 ).Length;
-		bool moving = speed > 30;
+		bool moving = speed > U( 30 );
 
 		// PM movementDir: where it travels against where it looks
 		float view = WorldRotation.Yaw();
@@ -153,14 +154,14 @@ public sealed class BotAnimator : Component
 		{
 			// in the air the legs play the jump once and hold it; on landing the landing plays once
 			// a bot says whether it is off the ground: on stairs its height jumps a step per tick, which read as a jump
-			bool falling = Components.Get<Bot>() is { } self ? self.InAir : _velocity.z < -250 || (_velocity.z > 150 && moving);
+			bool falling = Components.Get<Bot>() is { } self ? self.InAir : _velocity.z < U( -250 ) || (_velocity.z > U( 150 ) && moving);
 			if ( falling ) { if ( !_air ) { _air = true; _airBack = back; restart = true; } }
 			else if ( _air ) { _air = false; _landAt = now; restart = true; }
 			if ( _air ) legsAnim = Has( _airBack ? LegsJumpB : LegsJump ) ? (_airBack ? LegsJumpB : LegsJump) : LegsRun;
 			else if ( now - _landAt < 0.3f && Has( LegsLand ) ) legsAnim = back && Has( LegsLandB ) ? LegsLandB : LegsLand;
 			else if ( !moving ) legsAnim = _legsYawing && Has( LegsTurn ) ? LegsTurn : LegsIdle;
 			else if ( back && Has( LegsBack ) ) legsAnim = LegsBack;
-			else legsAnim = speed < 160 && Has( LegsWalk ) ? LegsWalk : LegsRun;
+			else legsAnim = speed < U( 160 ) && Has( LegsWalk ) ? LegsWalk : LegsRun;
 			torsoAnim = _attackDone ? TorsoStand : TorsoAttack;
 		}
 		// (an animation starts over when it changes, and the jump and landing when they come again)

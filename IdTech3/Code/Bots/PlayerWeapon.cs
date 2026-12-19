@@ -1,3 +1,4 @@
+using static IdTech3.Q3Scale;
 namespace IdTech3;
 
 /// <summary>
@@ -54,9 +55,9 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 		// what the camera's crosshair is on
 		var start = aim.Position;
 		var forward = aim.Forward;
-		if ( shooter.GetComponent<PlayerController>() is { } body && (body.EyePosition - aim.Position).Length > 8 )
+		if ( shooter.GetComponent<PlayerController>() is { } body && (body.EyePosition - aim.Position).Length > U( 8 ) )
 		{
-			var target = Scene.Trace.Ray( aim.Position, aim.Position + aim.Forward * 8192 ).IgnoreGameObjectHierarchy( shooter ).Run().EndPosition;
+			var target = Scene.Trace.Ray( aim.Position, aim.Position + aim.Forward * U( 8192 ) ).IgnoreGameObjectHierarchy( shooter ).Run().EndPosition;
 			start = body.EyePosition;
 			forward = (target - start).Normal;
 		}
@@ -126,15 +127,15 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 		}
 
 		float t = Time.Now;
-		float walk = MathF.Min( 1, player.Velocity.WithZ( 0 ).Length / 250 );
+		float walk = MathF.Min( 1, player.Velocity.WithZ( 0 ).Length / U( 250 ) );
 		_kick = MathF.Max( 0, _kick - Time.Delta * 7 );
 		float raise = MathF.Min( 1, _raised / 0.3f );
 
-		var hand = Parts( out var parts ) ? parts.HandAt : new Vector3( 14, -6, -10 );
-		var offset = hand + new Vector3(
+		var hand = Parts( out var parts ) ? parts.HandAt : U( new Vector3( 14, -6, -10 ) );
+		var offset = hand + U( new Vector3(
 			-_kick * 3.5f,
 			MathF.Sin( t * 6 ) * 0.5f * walk,
-			MathF.Sin( t * 1.4f ) * 0.15f + MathF.Abs( MathF.Sin( t * 6 ) ) * 0.6f * walk - (1 - raise) * 14 );
+			MathF.Sin( t * 1.4f ) * 0.15f + MathF.Abs( MathF.Sin( t * 6 ) ) * 0.6f * walk - (1 - raise) * 14 ) );
 
 		// a narrower view would magnify the gun, so it is made smaller and nearer to look the same
 		float tangent = MathF.Tan( view.FieldOfView * MathF.PI / 360 );
@@ -207,14 +208,14 @@ sealed record WeaponParts( Model Flash, Model Barrel, Vector3 FlashAt, Vector3 B
 
 		Model Load( string suffix ) => data.Fs.Exists( $"models/weapons2/{folder}/{folder}{suffix}.md3" )
 			? Model.Load( data.ResourcePath( $"models/weapons2/{folder}/{folder}{suffix}.md3", ".vmdl" ) ) : null;
-		var tags = Formats.Md3.Load( data.Read( body ), body );
+		var tags = Formats.Md3.Load( data.Read( body ), body ).Scaled( data.WorldScale );
 
 		// the game holds the gun where its hands model says, measured from the eye
 		var handFile = $"models/weapons2/{folder}/{folder}_hand.md3";
-		var hand = data.Fs.Exists( handFile ) ? Formats.Md3.Load( data.Read( handFile ), handFile ).FindTag( "tag_weapon" ) : null;
+		var hand = data.Fs.Exists( handFile ) ? Formats.Md3.Load( data.Read( handFile ), handFile ).Scaled( data.WorldScale ).FindTag( "tag_weapon" ) : null;
 		return Known[(game, className)] = new WeaponParts( Load( "_flash" ), Load( "_barrel" ),
-			tags.FindTag( "tag_flash" )?.Origin ?? new Vector3( 30, 0, 0 ), tags.FindTag( "tag_barrel" )?.Origin ?? default,
-			hand?.Origin ?? new Vector3( 14, -6, -10 ), hand is { } h ? Rotation.LookAt( h.Axis.Forward, h.Axis.Up ) : Rotation.Identity );
+			tags.FindTag( "tag_flash" )?.Origin ?? new Vector3( 30, 0, 0 ) * data.WorldScale, tags.FindTag( "tag_barrel" )?.Origin ?? default,
+			hand?.Origin ?? new Vector3( 14, -6, -10 ) * data.WorldScale, hand is { } h ? Rotation.LookAt( h.Axis.Forward, h.Axis.Up ) : Rotation.Identity );
 	}
 
 	/// <summary>The flash and the barrel as children of a weapon model, for the weapon to switch and turn.</summary>

@@ -165,7 +165,7 @@ sealed class ModelLoader( GameData game, string path ) : ResourceLoader<IdTech3M
 {
 	protected override object Load()
 	{
-		var data = ModelReader.Load( game.Read( path ), path );
+		var data = ModelReader.Load( game.Read( path ), path )?.Scaled( game.WorldScale );
 		if ( data is null ) return null;
 		var skins = ModelSkins.Find( game, path );
 		return ModelBuild.Build( Path, data, s => ModelSkins.Material( game, s, skins.Default ), skins.Groups( game ) );
@@ -235,9 +235,9 @@ sealed class PlayerModelLoader( GameData game, string dir, string ext ) : Resour
 	public static Model Build( GameData game, string dir, string ext, int legsFrame, int torsoFrame, string path, string weapon = null,
 		int legsNext = -1, float legsBlend = 0, int torsoNext = -1, float torsoBlend = 0 )
 	{
-		var lower = ModelReader.Load( game.Read( $"{dir}/lower{ext}" ), "lower", legsFrame, legsNext, legsBlend );
-		var upper = ModelReader.Load( game.Read( $"{dir}/upper{ext}" ), "upper", torsoFrame, torsoNext, torsoBlend );
-		var head = ModelReader.Load( game.Read( $"{dir}/head{ext}" ), "head", 0 );
+		var lower = ModelReader.Load( game.Read( $"{dir}/lower{ext}" ), "lower", legsFrame, legsNext, legsBlend )?.Scaled( game.WorldScale );
+		var upper = ModelReader.Load( game.Read( $"{dir}/upper{ext}" ), "upper", torsoFrame, torsoNext, torsoBlend )?.Scaled( game.WorldScale );
+		var head = ModelReader.Load( game.Read( $"{dir}/head{ext}" ), "head", 0 )?.Scaled( game.WorldScale );
 		if ( lower is null || upper is null || head is null ) return null;
 
 		var held = Held( game, weapon, upper );
@@ -261,13 +261,13 @@ sealed class PlayerModelLoader( GameData game, string dir, string ext ) : Resour
 		torsoTag = null;
 		if ( !upperHalf )
 		{
-			var lower = ModelReader.Load( game.Read( $"{dir}/lower{ext}" ), "lower", frame, next, blend );
+			var lower = ModelReader.Load( game.Read( $"{dir}/lower{ext}" ), "lower", frame, next, blend )?.Scaled( game.WorldScale );
 			if ( lower is null ) return null;
 			torsoTag = lower.FindTag( "tag_torso" );
 			return Assemble( game, dir, [("lower", lower)], null, path );
 		}
-		var upper = ModelReader.Load( game.Read( $"{dir}/upper{ext}" ), "upper", frame, next, blend );
-		var head = ModelReader.Load( game.Read( $"{dir}/head{ext}" ), "head", 0 );
+		var upper = ModelReader.Load( game.Read( $"{dir}/upper{ext}" ), "upper", frame, next, blend )?.Scaled( game.WorldScale );
+		var head = ModelReader.Load( game.Read( $"{dir}/head{ext}" ), "head", 0 )?.Scaled( game.WorldScale );
 		if ( upper is null || head is null ) return null;
 		var held = Held( game, weapon, upper );
 		if ( upper.FindTag( "tag_head" ) is { } ht ) head.Transform( ht.Origin, ht.Axis );
@@ -277,7 +277,7 @@ sealed class PlayerModelLoader( GameData game, string dir, string ext ) : Resour
 	/// <summary>What it holds, on the torso's weapon tag.</summary>
 	static ModelData Held( GameData game, string weapon, ModelData upper )
 	{
-		var held = weapon is not null && game.Fs.Exists( weapon ) ? ModelReader.Load( game.Read( weapon ), "weapon", 0 ) : null;
+		var held = weapon is not null && game.Fs.Exists( weapon ) ? ModelReader.Load( game.Read( weapon ), "weapon", 0 )?.Scaled( game.WorldScale ) : null;
 		if ( held is not null && upper.FindTag( "tag_weapon" ) is { } wt ) { held.Transform( wt.Origin, wt.Axis ); return held; }
 		return null;
 	}

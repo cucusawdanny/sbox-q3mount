@@ -150,6 +150,20 @@ public sealed class BspFile
 	public int VisClusters, VisClusterBytes;
 	public byte[] Vis;
 
+	/// <summary>Grow every position and distance of the map by <paramref name="s"/> (directions stay).</summary>
+	public void Scale( float s )
+	{
+		if ( s == 1 ) return;
+		for ( int i = 0; i < Planes.Length; i++ ) Planes[i].Dist *= s;
+		for ( int i = 0; i < BrushSides.Length; i++ ) BrushSides[i].Dist *= s;
+		for ( int i = 0; i < Vertices.Length; i++ ) Vertices[i].Position *= s;
+		foreach ( var m in Models ) { m.Mins *= s; m.Maxs *= s; }
+		foreach ( var f in Surfaces ) f.LightmapOrigin *= s;
+		foreach ( var c in CollisionMeshes ) for ( int i = 0; i < c.Vertices.Count; i++ ) c.Vertices[i] *= s;
+		if ( LightGrid is not null ) { LightGrid.Origin *= s; LightGrid.Size *= s; }
+		foreach ( var e in Entities ) e.Scale = s;
+	}
+
 	public Entity WorldSpawn => Entities.Count > 0 ? Entities[0] : new Entity();
 
 	/// <summary>The leaf containing a point, or -1 without a BSP tree.</summary>

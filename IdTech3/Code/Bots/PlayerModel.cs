@@ -1,3 +1,4 @@
+using static IdTech3.Q3Scale;
 namespace IdTech3;
 
 /// <summary>
@@ -57,20 +58,27 @@ public sealed class Q3PlayerModel : Component, Component.IDamageable.IEvents
 	/// The game's player is 56 tall and 30 wide, with the eyes 50 above the feet, runs at 320, crouches to 40 at a quarter
 	/// of that speed and jumps at 270: with its body on, the sandbox player takes those sizes so the maps fit them as designed.
 	/// </summary>
+	Vector3? _gravity;
+
 	void Measure( bool q3 )
 	{
 		if ( GetComponent<PlayerController>() is not { } pc ) return;
 		if ( q3 )
 		{
 			_saved ??= [pc.BodyHeight, pc.BodyRadius, pc.DuckedHeight, pc.EyeDistanceFromTop, pc.RunSpeed, pc.WalkSpeed, pc.DuckedSpeed, pc.JumpSpeed];
-			pc.BodyHeight = 56; pc.BodyRadius = 15; pc.DuckedHeight = 40; pc.EyeDistanceFromTop = 6;
-			pc.RunSpeed = 320; pc.WalkSpeed = 160; pc.DuckedSpeed = 80; pc.JumpSpeed = 270;
+			// at the world scale: every length and speed grows, and gravity with them, so jumps reach as far
+			var s = Q3Scale.S;
+			pc.BodyHeight = 56 * s; pc.BodyRadius = 15 * s; pc.DuckedHeight = 40 * s; pc.EyeDistanceFromTop = 6 * s;
+			pc.RunSpeed = 320 * s; pc.WalkSpeed = 160 * s; pc.DuckedSpeed = 80 * s; pc.JumpSpeed = 270 * s;
+			if ( s != 1 && Scene.IsValid() ) { _gravity ??= Scene.PhysicsWorld.Gravity; Scene.PhysicsWorld.Gravity = Vector3.Down * Q3Scale.Gravity; }
 		}
 		else if ( _saved is not null )
 		{
 			pc.BodyHeight = _saved[0]; pc.BodyRadius = _saved[1]; pc.DuckedHeight = _saved[2]; pc.EyeDistanceFromTop = _saved[3];
 			pc.RunSpeed = _saved[4]; pc.WalkSpeed = _saved[5]; pc.DuckedSpeed = _saved[6]; pc.JumpSpeed = _saved[7];
 			_saved = null;
+			if ( _gravity is { } g && Scene.IsValid() ) Scene.PhysicsWorld.Gravity = g;
+			_gravity = null;
 		}
 	}
 
@@ -100,7 +108,7 @@ public sealed class Q3PlayerModel : Component, Component.IDamageable.IEvents
 		if ( _renderer.IsValid() )
 		{
 			if ( _dead && HealthNow() > 0 ) _dead = false;
-			_renderer.Enabled = !_dead && (player.IsProxy || player.ThirdPerson || (Scene.Camera.WorldPosition - player.EyePosition).Length > 24);
+			_renderer.Enabled = !_dead && (player.IsProxy || player.ThirdPerson || (Scene.Camera.WorldPosition - player.EyePosition).Length > U( 24 ));
 		}
 
 		var animator = _body.GetComponent<BotAnimator>();
@@ -134,11 +142,11 @@ public sealed class Q3PlayerModel : Component, Component.IDamageable.IEvents
 	{
 		float dz = Time.Delta > 0 ? (WorldPosition.z - _lastZ) / Time.Delta : 0;
 		_lastZ = WorldPosition.z;
-		if ( dz > -80 ) { _screamed = false; return; }
-		if ( _screamed || dz > -300 || !_nextScreamLook ) return;
+		if ( dz > U( -80 ) ) { _screamed = false; return; }
+		if ( _screamed || dz > U( -300 ) || !_nextScreamLook ) return;
 		_nextScreamLook = 0.1f;
 		if ( Scene.GetAllComponents<Speaker>().Any( s => s.CharacterSound?.StartsWith( "falling" ) == true ) ) return;
-		if ( Scene.Trace.Ray( WorldPosition, WorldPosition + Vector3.Down * 400 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "npc", "player", "trigger" ).Run().Hit ) return;
+		if ( Scene.Trace.Ray( WorldPosition, WorldPosition + Vector3.Down * U( 400 ) ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "npc", "player", "trigger" ).Run().Hit ) return;
 		_screamed = true;
 		Voice( "falling1" );
 	}
@@ -170,7 +178,7 @@ public sealed class Q3PlayerModel : Component, Component.IDamageable.IEvents
 		var at = _body.WorldPosition;
 		if ( health <= GibHealth )
 		{
-			Effects.Gibs( Game, at + Vector3.Up * 40 );
+			Effects.Gibs( Game, at + Vector3.Up * U( 40 ) );
 			return;
 		}
 
