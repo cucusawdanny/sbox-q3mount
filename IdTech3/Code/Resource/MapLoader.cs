@@ -238,7 +238,9 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 			skybox.SkyMaterial = Material.Load( skyMaterial );
 		}
 
-		if ( sky is not null && sky.IsBlackSky ) world.AddComponent<Q3BlackSky>();
+		// a black sky, or none at all (q3tourney6_ctf): black behind, as the game clears
+		if ( sky is null || sky.IsBlackSky ) world.AddComponent<Q3BlackSky>();
+		world.AddComponent<Q3PlayerGibs>().Game = _game.Key;
 
 		// ambient from the light grid average
 		if ( _bsp.LightGrid?.Cells is { } cells && cells.Length >= 8 )
