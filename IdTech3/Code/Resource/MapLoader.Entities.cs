@@ -435,6 +435,10 @@ sealed partial class MapLoader
 		var go = NewEntityObject( e, $"*{modelIndex}" );
 		go.WorldPosition = position;
 		model.AddRenderers( go );
+		// deformVertexes autosprite on every surface (q3tourney6_ctf's bullseye): the quad turns to face the viewer
+		if ( bspModel.NumSurfaces > 0 && Enumerable.Range( bspModel.FirstSurface, bspModel.NumSurfaces ).All( si =>
+			_game.Shaders.Find( _bsp.Shaders[_bsp.Surfaces[si].Shader].Name )?.Deforms.Any( d => d.Type == DeformType.AutoSprite ) == true ) )
+			go.AddComponent<Q3AutoSprite>().Facing = _bsp.Surfaces[bspModel.FirstSurface].LightmapNormal.Normal;
 		// model2: an md3 drawn with the brush model and moving with it, at the entity's origin (q3tourney6_ctf's pistons)
 		if ( e.Get( "model2" ) is { Length: > 0 } model2 && ModelResource( model2 ) is { } path2 && Model.Load( path2 ) is { IsError: false } m2 )
 		{
