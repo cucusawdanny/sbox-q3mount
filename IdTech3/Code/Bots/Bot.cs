@@ -368,6 +368,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 
 	void Respawn()
 	{
+		_deck = null; _ride = null;
 		// the body was hidden when the corpse took its place, or when it burst
 		_gibbed = false; _hopZ = 0; _hopSpeed = 0; _fallSpeed = 0;
 		ShowBody( true );
@@ -977,6 +978,8 @@ public sealed partial class Bot : Component, Component.IDamageable
 	BotPlanner CreatePlanner()
 	{
 		var map = Scene.GetAllComponents<BotMap>().FirstOrDefault();
+		// a map not loaded by the mount (a sandbox map): bots walk its navmesh
+		if ( map is null && Networking.IsHost ) { map = Scene.AddComponent<BotMap>(); map.Game = Game; }
 		var game = GameData.Find( Game );
 		if ( (_router = map?.Router()) is null || game is null ) return null;
 		if ( _router is AasRouter aas && aas.Avoid is null ) aas.Avoid = InHurtVolume;
@@ -1024,6 +1027,8 @@ public sealed partial class Bot : Component, Component.IDamageable
 	public static int GaveUp;
 
 	Bobbing _ride;
+	/// <summary>The moving platform it rides or stands on, if any: what carries it does not crush it.</summary>
+	public Bobbing Platform => _ride.IsValid() ? _ride : _deck.IsValid() ? _deck : null;
 	Vector3 _rideAt;
 	object _rideRoute;
 	int _rideStep;
@@ -1064,8 +1069,9 @@ public sealed partial class Bot : Component, Component.IDamageable
 		// stepping off is a jump, which carries further than stepping on
 		if ( Deck( _ride, step.To, U( 224 ) ) is null ) return true;
 
+		// walked off over the gap, not put down at the far side (it snapped 110-238 units)
 		_from = Origin;
-		_progress = 0.999f;
+		_progress = 0.001f;
 		return false;
 	}
 

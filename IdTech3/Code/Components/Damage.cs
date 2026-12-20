@@ -87,6 +87,8 @@ public sealed class Crusher : Component
 		foreach ( var gone in _inside.Keys.Where( k => !now.Contains( k ) ).ToArray() ) _inside.Remove( gone );
 		foreach ( var who in now )
 		{
+			// a bot riding this platform is carried, not crushed (4 of 6 died stepping on q3dm19's lifts)
+			if ( who.GetComponent<Bot>() is { Platform: { } carried } && carried.GameObject == GameObject ) continue;
 			_inside[who] = _inside.GetValueOrDefault( who ) + Time.Delta;
 			// a player is pushed out by the physics; what is still inside after a moment had no room. Bots are not pushed
 			bool stuck = who.GetComponent<Bot>() is not null || _inside[who] > 0.15f;

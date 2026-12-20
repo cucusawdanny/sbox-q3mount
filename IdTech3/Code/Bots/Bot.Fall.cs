@@ -101,6 +101,7 @@ public sealed partial class Bot
 	{
 		if ( Travelling ) return;
 		Stop();
+		_deck = null; _ride = null;
 		WorldPosition = at;
 		WorldRotation = Rotation.FromYaw( yaw );
 		_fallSpeed = 0;

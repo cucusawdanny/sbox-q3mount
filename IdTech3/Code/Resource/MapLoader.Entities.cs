@@ -429,7 +429,8 @@ sealed partial class MapLoader
 		var position = local ? worldOffset : center;
 		var pivot = local ? Vector3.Zero : center;
 		var model = GetBrushModel( modelIndex, pivot );
-		if ( model.ColliderModel is null ) return;
+		// a mover with no solid brush can still carry a model2 (q3dm19's thruster jets)
+		if ( model.ColliderModel is null && !e.Has( "model2" ) ) return;
 
 		var go = NewEntityObject( e, $"*{modelIndex}" );
 		go.WorldPosition = position;
@@ -440,37 +441,37 @@ sealed partial class MapLoader
 			var extra = new GameObject( go, true, "model2" ) { WorldPosition = worldOffset }; // unturned: a mover's angle is its direction (G_SetMovedir clears it)
 			extra.AddComponent<ModelRenderer>().Model = m2;
 		}
-		var collider = go.AddComponent<ModelCollider>();
-		collider.Model = model.ColliderModel;
+		ModelCollider collider = null;
+		if ( model.ColliderModel is not null ) { collider = go.AddComponent<ModelCollider>(); collider.Model = model.ColliderModel; }
 
 		switch ( cls )
 		{
 			case "func_door":
-				collider.Static = false;
+				if ( collider is not null ) collider.Static = false;
 				AddDoor( go, e, MoverKind.Door, size, mins - pivot, maxs - pivot );
 				go.AddComponent<Crusher>().Damage = e.Float( "dmg", 2 );
 				break;
 
 			case "func_door_rotating":
-				collider.Static = false;
+				if ( collider is not null ) collider.Static = false;
 				AddRotatingDoor( go, e, mins - pivot, maxs - pivot );
 				go.AddComponent<Crusher>().Damage = e.Float( "dmg", 2 );
 				break;
 
 			case "func_button":
-				collider.Static = false;
+				if ( collider is not null ) collider.Static = false;
 				AddButton( go, e, size, mins - pivot, maxs - pivot );
 				break;
 
 			case "func_plat":
-				collider.Static = false;
+				if ( collider is not null ) collider.Static = false;
 				AddPlat( go, e, size, mins - pivot, maxs - pivot );
 				go.AddComponent<Crusher>().Damage = e.Float( "dmg", 2 );
 				break;
 
 			case "func_rotating":
 			{
-				collider.Static = false;
+				if ( collider is not null ) collider.Static = false;
 				float speed = e.Float( "speed", 100 );
 				int flags = e.Int( "spawnflags" );
 				var r = go.AddComponent<Rotating>();
@@ -480,7 +481,7 @@ sealed partial class MapLoader
 
 			case "func_bobbing":
 			{
-				collider.Static = false;
+				if ( collider is not null ) collider.Static = false;
 				int flags = e.Int( "spawnflags" );
 				var b = go.AddComponent<Bobbing>();
 				var lift = go.AddComponent<Crusher>(); lift.Kill = true;
@@ -493,7 +494,7 @@ sealed partial class MapLoader
 
 			case "func_pendulum":
 			{
-				collider.Static = false;
+				if ( collider is not null ) collider.Static = false;
 				var blades = go.AddComponent<Crusher>(); blades.Kill = true;
 				var p = go.AddComponent<Pendulum>();
 				p.Amplitude = e.Float( "speed", 30 );
@@ -505,13 +506,13 @@ sealed partial class MapLoader
 
 			case "func_train":
 			case "func_bobbing_train":
-				collider.Static = false;
+				if ( collider is not null ) collider.Static = false;
 				AddTrain( go, e );
 				go.AddComponent<Crusher>().Damage = e.Float( "dmg", 2 );
 				break;
 
 			default:
-				collider.Static = true;
+				if ( collider is not null ) collider.Static = true;
 				break;
 		}
 	}
