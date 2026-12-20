@@ -1033,6 +1033,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 	object _rideRoute;
 	int _rideStep;
 	TimeSince _riding;
+	Vector3 _boardFrom;
 
 	/// <summary>
 	/// On a moving platform step: wait for the platform, stand on it, and step off at the far side.
@@ -1059,13 +1060,17 @@ public sealed partial class Bot : Component, Component.IDamageable
 				_ride = platform;
 				_rideAt = deck - platform.WorldPosition;
 				_riding = 0;
+				_boardFrom = Origin;
 				break;
 			}
 			if ( _ride is null ) return true;
 		}
 
 		if ( !_ride.IsValid() || _riding > 20 ) { GaveUp++; return false; }
-		Origin = _ride.WorldPosition + _rideAt + Vector3.Up * OriginHeight;
+		// stepped onto over a quarter second, not put there in one tick (it snapped 50-136 units)
+		var onDeck = _ride.WorldPosition + _rideAt + Vector3.Up * OriginHeight;
+		Origin = _riding < 0.25f ? Vector3.Lerp( _boardFrom, onDeck, _riding / 0.25f ) : onDeck;
+		if ( _riding < 0.25f ) return true;
 		// stepping off is a jump, which carries further than stepping on
 		if ( Deck( _ride, step.To, U( 224 ) ) is null ) return true;
 
