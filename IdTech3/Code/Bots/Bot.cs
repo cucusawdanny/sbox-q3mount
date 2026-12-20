@@ -248,7 +248,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 			var offset = spot.WorldPosition - Origin;
 			if ( offset.WithZ( 0 ).LengthSquared > U( 36 ) * U( 36 ) || MathF.Abs( offset.z ) > U( 56 ) ) continue;
 			if ( !Pickup( spot.ClassName ) ) continue;
-			spot.Take();
+			spot.Take( GameObject );
 			Play( ItemSpot.PickupSound( spot.ClassName ), Origin );
 		}
 	}

@@ -80,9 +80,12 @@ public sealed class ItemSpot : Component
 		_ => 120
 	};
 
-	public void Take()
+	public void Take( GameObject by = null )
 	{
+		if ( _taken ) return;
 		_taken = true;
+		// Touch_Item: G_UseTargets( ent, other ): q3dm11's quad sets off its grenade traps
+		if ( GetComponent<Id3Entity>() is { Target: { Length: > 0 } target } ) Id3Entity.FireTargets( Scene, target, by ?? GameObject );
 		if ( Dropped ) GameObject.Destroy();
 		// items that do not come back (the setting) stay gone
 		_back = RespawnTime;
@@ -123,7 +126,7 @@ public sealed class ItemSpot : Component
 			var offset = player.WorldPosition + Vector3.Up * U( 24 ) - WorldPosition;
 			if ( player.IsProxy || offset.WithZ( 0 ).LengthSquared > U( 36 ) * U( 36 ) || MathF.Abs( offset.z ) > U( 56 ) ) continue;
 			if ( !Apply( player ) ) continue;
-			Taken( player.WorldPosition );
+			Taken( player.WorldPosition, player.GameObject );
 			return;
 		}
 	}
@@ -193,10 +196,10 @@ public sealed class ItemSpot : Component
 	};
 
 	/// <summary>Taken by a player: the pickup sound, and gone until it respawns.</summary>
-	void Taken( Vector3 at )
+	void Taken( Vector3 at, GameObject by = null )
 	{
 		Effects.Play( Game, PickupSound( ClassName ), at );
-		Take();
+		Take( by );
 	}
 
 	/// <summary>

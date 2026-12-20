@@ -434,6 +434,12 @@ sealed partial class MapLoader
 		var go = NewEntityObject( e, $"*{modelIndex}" );
 		go.WorldPosition = position;
 		model.AddRenderers( go );
+		// model2: an md3 drawn with the brush model and moving with it, at the entity's origin (q3tourney6_ctf's pistons)
+		if ( e.Get( "model2" ) is { Length: > 0 } model2 && ModelResource( model2 ) is { } path2 && Model.Load( path2 ) is { IsError: false } m2 )
+		{
+			var extra = new GameObject( go, true, "model2" ) { WorldPosition = worldOffset }; // unturned: a mover's angle is its direction (G_SetMovedir clears it)
+			extra.AddComponent<ModelRenderer>().Model = m2;
+		}
 		var collider = go.AddComponent<ModelCollider>();
 		collider.Model = model.ColliderModel;
 
