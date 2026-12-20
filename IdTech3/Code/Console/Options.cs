@@ -15,8 +15,8 @@ public static class Q3Options
 	[ConVar( "q3_respawn", ConVarFlags.Saved, Help = "Bots come back after dying" )]
 	public static bool Respawn { get; set; } = true;
 
-	[ConVar( "q3_respawn_delay", ConVarFlags.Saved, Help = "Seconds before a dead bot respawns" )]
-	public static float RespawnDelay { get; set; } = 3;
+	[ConVar( "q3_respawn_delay", ConVarFlags.Saved, Help = "Seconds before a dead bot respawns; -1 is the game's own (1.7 to 2 s)" )]
+	public static float RespawnDelay { get; set; } = -1;
 
 	[ConVar( "q3_corpse_time", ConVarFlags.Saved, Help = "Seconds a corpse stays when bots do not respawn" )]
 	public static float CorpseTime { get; set; } = 5;
