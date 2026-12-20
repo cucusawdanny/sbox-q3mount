@@ -27,8 +27,11 @@ public sealed partial class Q3Match
 	[ConCmd( "q3_addbot" )]
 	public static void AddBot( string name, int skill = 0 )
 	{
-		if ( !Networking.IsHost || Current?.GetAllComponents<BotMap>().FirstOrDefault() is not { } map
-			|| GameData.Find( map.Game ) is not { } game ) return;
+		if ( !Networking.IsHost || Current is not { } scene ) return;
+		// a sandbox map has no BotMap until a bot needs one: the first mounted Quake III game's bots walk its navmesh
+		var map = scene.GetAllComponents<BotMap>().FirstOrDefault();
+		if ( map is null && GameData.Find( "quake3/baseq3" ) is { } q3 ) { map = scene.AddComponent<BotMap>(); map.Game = q3.Key; }
+		if ( map is null || GameData.Find( map.Game ) is not { } game ) return;
 
 		var prefab = GameObject.GetPrefab( $"mount://{game.Ident}/entities/npcs/{game.Dir}_{name.ToLowerInvariant()}.prefab" );
 		var spawns = Current.GetAllComponents<SpawnPoint>().ToArray();
