@@ -395,11 +395,13 @@ sealed partial class MapLoader
 			case "func_door":
 				collider.Static = false;
 				AddDoor( go, e, MoverKind.Door, size, mins - pivot, maxs - pivot );
+				go.AddComponent<Crusher>().Damage = e.Float( "dmg", 2 );
 				break;
 
 			case "func_door_rotating":
 				collider.Static = false;
 				AddRotatingDoor( go, e, mins - pivot, maxs - pivot );
+				go.AddComponent<Crusher>().Damage = e.Float( "dmg", 2 );
 				break;
 
 			case "func_button":
@@ -410,6 +412,7 @@ sealed partial class MapLoader
 			case "func_plat":
 				collider.Static = false;
 				AddPlat( go, e, size, mins - pivot, maxs - pivot );
+				go.AddComponent<Crusher>().Damage = e.Float( "dmg", 2 );
 				break;
 
 			case "func_rotating":
@@ -427,6 +430,7 @@ sealed partial class MapLoader
 				collider.Static = false;
 				int flags = e.Int( "spawnflags" );
 				var b = go.AddComponent<Bobbing>();
+				var lift = go.AddComponent<Crusher>(); lift.Kill = true;
 				b.Height = e.Distance( "height", 32 );
 				b.Period = e.Float( "speed", 4 );
 				b.Phase = e.Float( "phase" );
@@ -437,6 +441,7 @@ sealed partial class MapLoader
 			case "func_pendulum":
 			{
 				collider.Static = false;
+				var blades = go.AddComponent<Crusher>(); blades.Kill = true;
 				var p = go.AddComponent<Pendulum>();
 				p.Amplitude = e.Float( "speed", 30 );
 				p.Phase = e.Float( "phase" );
@@ -449,6 +454,7 @@ sealed partial class MapLoader
 			case "func_bobbing_train":
 				collider.Static = false;
 				AddTrain( go, e );
+				go.AddComponent<Crusher>().Damage = e.Float( "dmg", 2 );
 				break;
 
 			default:
@@ -504,6 +510,7 @@ sealed partial class MapLoader
 				tp.Destination = Pos( dest ) + Vector3.Up * (SpawnHeightOffset + W);
 				tp.DestinationYaw = dest.Angles.y;
 				tp.Sound = FirstSound( "sound/world/telein.wav", "sound/world/teleport.wav" );
+				tp.OutSound = FirstSound( "sound/world/teleout.wav" );
 				break;
 			}
 
@@ -528,9 +535,11 @@ sealed partial class MapLoader
 			case "trigger_hurt":
 			{
 				int flags = e.Int( "spawnflags" );
-				var hurt = go.AddComponent<TriggerHurt>();
+				var hurt = go.AddComponent<Q3Hurt>();
 				hurt.Damage = e.Float( "dmg", 5 );
 				hurt.Rate = (flags & 16) != 0 ? 1f : 0.1f;
+				hurt.On = (flags & 1) == 0;
+				hurt.Toggle = (flags & 2) != 0;
 				break;
 			}
 

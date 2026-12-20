@@ -45,7 +45,7 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 		if ( Weapon is not { } weapon || !CanPrimaryAttack() ) return;
 
 		SetNextPrimaryFire( weapon.Interval );
-		_ready = weapon.Interval;
+		_ready = weapon.Interval * PlayerPowerups.FireScale( Holder?.GameObject );
 		if ( weapon.AmmoInventory is not null ) Rounds--;
 		var aim = AimRay;
 		var shooter = Holder?.GameObject ?? GameObject.Root;
@@ -61,7 +61,7 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 			start = body.EyePosition;
 			forward = (target - start).Normal;
 		}
-		Arsenal.Fire( Scene, weapon, shooter, start, forward, 1, Game );
+		Arsenal.Fire( Scene, weapon, shooter, start, forward, PlayerPowerups.DamageScale( shooter ), Game );
 		if ( weapon.AmmoInventory is not null && Rounds <= 0 ) SwitchAway();
 	}
 

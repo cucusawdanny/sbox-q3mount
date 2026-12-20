@@ -105,16 +105,23 @@ public sealed class ItemSpot : Component
 	{
 		if ( ClassName is null ) return;
 		bool gear = ClassName.StartsWith( "weapon_" ) || ClassName.StartsWith( "ammo_" );
-		if ( !gear && !ClassName.StartsWith( "item_health" ) && !ClassName.StartsWith( "item_armor" ) ) return;
+		bool power = PlayerPowerups.Supported( ClassName );
+		if ( !gear && !power && !ClassName.StartsWith( "item_health" ) && !ClassName.StartsWith( "item_armor" ) ) return;
 
 		foreach ( var player in Scene.GetAllComponents<PlayerController>() )
 		{
 			var offset = player.WorldPosition + Vector3.Up * U( 24 ) - WorldPosition;
 			if ( player.IsProxy || offset.WithZ( 0 ).LengthSquared > U( 36 ) * U( 36 ) || MathF.Abs( offset.z ) > U( 56 ) ) continue;
+			if ( power )
+			{
+				player.GameObject.Components.GetOrCreate<PlayerPowerups>().Give( ClassName, Game );
+				Taken( player.WorldPosition );
+				return;
+			}
 			if ( !gear )
 			{
 				if ( !Heal( player.GameObject ) ) continue;
-				Take();
+				Taken( player.WorldPosition );
 				return;
 			}
 			if ( player.GetComponent<BaseInventoryComponent>() is not { } inventory ) continue;
@@ -133,9 +140,38 @@ public sealed class ItemSpot : Component
 				if ( weapons.Count > 0 ) weapons[0].Rounds = Math.Min( 200, weapons[0].Rounds + (weapons[0].Weapon?.Loaded ?? 10) );
 				else if ( inventory.Pickup( $"mount://{game.Ident}/entities/items/{game.Dir}_{ClassName}.prefab" ) is null ) continue;
 			}
-			Take();
+			Taken( player.WorldPosition );
 			return;
 		}
+	}
+
+	/// <summary>The sound the game plays for picking this item up.</summary>
+	public static string PickupSound( string item ) => item switch
+	{
+		_ when item.StartsWith( "weapon_" ) => "sound/misc/w_pkup.wav",
+		_ when item.StartsWith( "ammo_" ) => "sound/misc/am_pkup.wav",
+		"item_armor_shard" => "sound/misc/ar1_pkup.wav",
+		"item_armor_combat" => "sound/misc/ar2_pkup.wav",
+		"item_armor_body" => "sound/misc/ar3_pkup.wav",
+		"item_health_small" => "sound/items/s_health.wav",
+		"item_health" => "sound/items/n_health.wav",
+		"item_health_large" => "sound/items/l_health.wav",
+		"item_health_mega" => "sound/items/m_health.wav",
+		"item_quad" => "sound/items/quaddamage.wav",
+		"item_haste" => "sound/items/haste.wav",
+		"item_regen" => "sound/items/regeneration.wav",
+		"item_invis" => "sound/items/invisibility.wav",
+		"item_enviro" => "sound/items/protect.wav",
+		"item_flight" => "sound/items/flight.wav",
+		_ when item.StartsWith( "holdable_" ) => "sound/items/holdable.wav",
+		_ => null
+	};
+
+	/// <summary>Taken by a player: the pickup sound, and gone until it respawns.</summary>
+	void Taken( Vector3 at )
+	{
+		Effects.Play( Game, PickupSound( ClassName ), at );
+		Take();
 	}
 
 	/// <summary>

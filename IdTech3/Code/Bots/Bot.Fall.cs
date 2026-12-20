@@ -126,4 +126,62 @@ public sealed partial class Bot
 		_drift = velocity.WithZ( 0 );
 		_launched = 0.2f;
 	}
+
+	bool _carried;
+	Component[] _guns;
+	TimeSince _gunsAge = 100;
+
+	/// <summary>Does a physics gun in the scene hold this bot? (the gun is the sandbox's, so it is asked by name)</summary>
+	bool GunHolds()
+	{
+		if ( _guns is null || _gunsAge > 1 )
+		{
+			_guns = Scene.GetAllComponents<Component>().Where( c => c.GetType().Name == "Physgun" ).ToArray();
+			_gunsAge = 0;
+		}
+		foreach ( var gun in _guns )
+		{
+			if ( !gun.IsValid() ) continue;
+			var method = TypeLibrary.GetType( gun.GetType() )?.GetMethod( "IsGrabbing" );
+			if ( method?.Invoke( gun, [GameObject] ) is true ) return true;
+		}
+		return false;
+	}
+
+	/// <summary>
+	/// Held by the physics gun: the gun moves the body of the bot's hull, and the bot stands wherever it puts it, with no route
+	/// or fall of its own. Let go, it falls from there, or flies off with the speed the gun gave it.
+	/// </summary>
+	bool Carried()
+	{
+		var hull = GameObject.Children.FirstOrDefault( c => c.GetComponent<Rigidbody>().IsValid() );
+		var body = hull?.GetComponent<Rigidbody>();
+		if ( body is null || (!_carried && !body.MotionEnabled) ) return false;
+
+		if ( !_carried )
+		{
+			_carried = true;
+			Stop();
+			_fallSpeed = 0;
+			_drift = Vector3.Zero;
+		}
+
+		if ( !GunHolds() )
+		{
+			_carried = false;
+			var speed = body.Velocity;
+			body.MotionEnabled = false;
+			hull.LocalPosition = Vector3.Zero;
+			hull.LocalRotation = Rotation.Identity;
+			_launched = 0;
+			if ( speed.Length > 1 ) { _fallSpeed = speed.z; _drift = speed.WithZ( 0 ); }
+			return false;
+		}
+
+		WorldPosition = hull.WorldPosition;
+		hull.LocalPosition = Vector3.Zero;
+		hull.LocalRotation = Rotation.Identity;
+		Velocity = Vector3.Zero;
+		return true;
+	}
 }

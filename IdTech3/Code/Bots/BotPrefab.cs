@@ -81,6 +81,11 @@ sealed class BotPrefab( GameData game, string name, string model, string script 
 			var box = hull.AddComponent<BoxCollider>();
 			box.Scale = U( new Vector3( 30, 30, 56 ) );
 			box.Center = Vector3.Up * U( 28 );
+			// the physics gun grabs rigid bodies: this one stays put until it takes hold (Bot follows it while held)
+			var body = hull.AddComponent<Rigidbody>();
+			body.MotionEnabled = false;
+			body.Gravity = false;
+			body.Locking = new PhysicsLock { Pitch = true, Roll = true };
 
 			var animator = go.AddComponent<BotAnimator>();
 			animator.Game = game.Key;

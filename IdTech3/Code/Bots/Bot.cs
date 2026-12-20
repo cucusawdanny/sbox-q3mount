@@ -246,7 +246,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 			if ( offset.WithZ( 0 ).LengthSquared > U( 36 ) * U( 36 ) || MathF.Abs( offset.z ) > U( 56 ) ) continue;
 			if ( !Pickup( spot.ClassName ) ) continue;
 			spot.Take();
-			Play( spot.ClassName.StartsWith( "weapon_" ) ? "sound/misc/w_pkup.wav" : "sound/misc/am_pkup.wav", Origin );
+			Play( ItemSpot.PickupSound( spot.ClassName ), Origin );
 		}
 	}
 
@@ -686,6 +686,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 			return;
 		}
 
+		if ( Carried() ) return;
 		Decay();
 		FallScream();
 		Hop();
@@ -961,7 +962,7 @@ public sealed partial class Bot : Component, Component.IDamageable
 
 	bool InHurtVolume( Vector3 at )
 	{
-		_hurt ??= Scene.GetAllComponents<TriggerHurt>().Where( h => h.Damage >= 50 && h.GetComponent<Collider>().IsValid() )
+		_hurt ??= Scene.GetAllComponents<Q3Hurt>().Where( h => h.Damage >= 50 && h.GetComponent<Collider>().IsValid() )
 			.Select( h => h.GetComponent<Collider>().GetWorldBounds() )
 			// and lava or slime: the game's bots never travel through them (TFL_DEFAULT), so an item in there is no goal
 			.Concat( Scene.GetAllComponents<Liquid>().Where( l => l.Type != LiquidType.Water && l.GetComponent<Collider>().IsValid() )

@@ -60,8 +60,8 @@ public static class Q3Options
 	[ConVar( "q3_rail_time", ConVarFlags.Saved, Help = "Milliseconds the railgun beam stays" )]
 	public static float RailTime { get; set; } = 400;
 
-	[ConVar( "q3_volume", ConVarFlags.Saved, Help = "Loudness of weapons, bots and map sounds, 0 to 1" )]
-	public static float Volume { get; set; } = 0.25f;
+	[ConVar( "q3_sfx_volume", ConVarFlags.Saved, Help = "Loudness of weapons, bots and map sounds, 0 to 1" )]
+	public static float Volume { get; set; } = 0.7f;
 
 	[ConVar( "q3_gibs", ConVarFlags.Saved, Help = "Bodies burst into gibs" )]
 	public static bool Gibs { get; set; } = true;

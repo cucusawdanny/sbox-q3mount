@@ -184,25 +184,30 @@ public sealed class Teleporter : Component, Component.ITriggerListener
 {
 	[Property] public Vector3 Destination { get; set; }
 	[Property] public float DestinationYaw { get; set; }
+	/// <summary>Heard where it arrives.</summary>
 	[Property] public SoundEvent Sound { get; set; }
+	/// <summary>Heard where it left.</summary>
+	[Property] public SoundEvent OutSound { get; set; }
 
 	void ITriggerListener.OnTriggerEnter( Collider other )
 	{
 		var pc = Id3Entity.PlayerOf( other );
 		if ( pc is null && other.IsValid() && other.GameObject.Components.GetInAncestorsOrSelf<Bot>() is { Alive: true } npc )
 		{
+			if ( OutSound is not null ) Effects.Emit( OutSound, npc.WorldPosition );
 			npc.Teleport( Destination, DestinationYaw );
-			if ( Sound is not null ) Sandbox.Sound.Play( Sound, Destination );
+			if ( Sound is not null ) Effects.Emit( Sound, Destination );
 			return;
 		}
 		if ( pc is null || pc.IsProxy ) return;
 
 		var rot = Rotation.FromYaw( DestinationYaw );
+		if ( OutSound is not null ) Effects.Emit( OutSound, pc.WorldPosition );
 		pc.WorldPosition = Destination;
 		pc.Transform.ClearInterpolation();
 		pc.EyeAngles = new Angles( 0, DestinationYaw, 0 );
 		if ( pc.Body.IsValid() ) pc.Body.Velocity = rot.Forward * U( 400 );
-		if ( Sound is not null ) Sandbox.Sound.Play( Sound, Destination );
+		if ( Sound is not null ) Effects.Emit( Sound, Destination );
 	}
 }
 
@@ -219,10 +224,13 @@ public sealed class JumpPad : Component, Component.ITriggerListener
 	TimeSince _lastSound;
 
 	/// <summary>AimAtTarget from g_trigger.c, using the scene's gravity.</summary>
-	public Vector3 LaunchVelocity( Vector3 from )
+	/// <param name="fallGravity">How fast the thrown body really falls: a player on the project's gravity falls slower than the game's, and a throw worked out for the game's would overshoot.</param>
+	public Vector3 LaunchVelocity( Vector3 unused = default, float fallGravity = 0 )
 	{
 		if ( !UseTarget ) return Velocity;
-		float gravity = Q3Scale.Gravity;
+		// the game works it out once, from the middle of the trigger, so every thrown body takes the same flight
+		var from = GetComponent<Collider>()?.GetWorldBounds().Center ?? WorldPosition;
+		float gravity = fallGravity > 1 ? fallGravity : Q3Scale.Gravity;
 		if ( gravity <= 0 ) gravity = 800f;
 
 		float height = Target.z - from.z;
@@ -240,29 +248,35 @@ public sealed class JumpPad : Component, Component.ITriggerListener
 
 	readonly HashSet<Collider> _touching = [];
 
+	/// <summary>Thrown once per visit: a body still inside the trigger on the next tick was thrown again from higher up, and flew past the target.</summary>
+	readonly HashSet<Collider> _thrown = [];
+
 	void ITriggerListener.OnTriggerEnter( Collider other ) { _touching.Add( other ); Push( other ); }
-	void ITriggerListener.OnTriggerExit( Collider other ) => _touching.Remove( other );
+	void ITriggerListener.OnTriggerExit( Collider other ) { _touching.Remove( other ); _thrown.Remove( other ); }
 
 	protected override void OnFixedUpdate()
 	{
 		_touching.RemoveWhere( x => !x.IsValid() );
+		_thrown.RemoveWhere( x => !x.IsValid() );
 		foreach ( var c in _touching.ToArray() ) Push( c );
 	}
 
 	void Push( Collider other )
 	{
+		if ( !other.IsValid() || !_thrown.Add( other ) ) return;
 		if ( other.IsValid() && other.GameObject.Components.GetInAncestorsOrSelf<PlayerController>() is null
 			&& other.GameObject.Components.GetInAncestorsOrSelf<Bot>() is { Alive: true } npc )
 		{
-			var launch = LaunchVelocity( npc.WorldPosition );
+			var launch = LaunchVelocity();
 			if ( launch.LengthSquared > 1 ) npc.Launch( launch );
+			if ( Sound is not null && _lastSound > 0.5f ) { _lastSound = 0; Effects.Emit( Sound, WorldPosition ); }
 			return;
 		}
 
 		var pc = Id3Entity.PlayerOf( other );
 		if ( pc is null || pc.IsProxy || !pc.Body.IsValid() ) return;
 
-		var velocity = LaunchVelocity( pc.WorldPosition );
+		var velocity = LaunchVelocity( fallGravity: Scene.PhysicsWorld.Gravity.Length * pc.Body.GravityScale );
 		if ( velocity.LengthSquared < 1 ) return;
 		pc.PreventGrounding( 0.3f );
 		pc.Body.Velocity = velocity;
@@ -270,7 +284,7 @@ public sealed class JumpPad : Component, Component.ITriggerListener
 		if ( Sound is not null && _lastSound > 0.5f )
 		{
 			_lastSound = 0;
-			Sandbox.Sound.Play( Sound, WorldPosition );
+			Effects.Emit( Sound, WorldPosition );
 		}
 	}
 }

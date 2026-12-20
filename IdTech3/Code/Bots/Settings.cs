@@ -31,7 +31,7 @@ public static class Q3Settings
 	public static float WorldScale => Math.Clamp( Number( "q3_world_scale", 1.2f ), 0.5f, 3f );
 
 	/// <summary>Loudness of every sound of the game, 0 to 1 (its samples are mastered hot).</summary>
-	public static float Volume => Math.Clamp( Number( "q3_volume", 0.25f ), 0, 1 );
+	public static float Volume => Math.Clamp( Number( "q3_sfx_volume", 0.7f ), 0, 1 );
 
 	static float Number( string name, float fallback ) =>
 		float.TryParse( Raw( name, null ), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v ) ? v : fallback;
