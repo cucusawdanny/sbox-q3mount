@@ -112,6 +112,53 @@ sealed partial class MapLoader
 				SpawnPortalView( e );
 				return;
 
+			// logic with no brush (g_target.c, g_trigger.c, g_misc.c): fires its targets now, later or on a clock
+			case "target_relay":
+			case "target_delay":
+			case "func_timer":
+			case "trigger_always":
+			{
+				var go = NewEntityObject( e );
+				go.WorldPosition = Pos( e );
+				var relay = go.AddComponent<Q3Relay>();
+				relay.Target = e.Target;
+				int flags = e.Int( "spawnflags" );
+				relay.Kind = cls.ToLowerInvariant() switch { "target_delay" => Q3Relay.RelayKind.Delay, "func_timer" => Q3Relay.RelayKind.Timer, "trigger_always" => Q3Relay.RelayKind.Always, _ => Q3Relay.RelayKind.Relay };
+				relay.Wait = relay.Kind == Q3Relay.RelayKind.Timer ? e.Float( "wait", 1 ) : e.Float( "delay", e.Float( "wait", 1 ) );
+				relay.Random = e.Float( "random", 0 );
+				relay.StartOn = relay.Kind == Q3Relay.RelayKind.Timer && (flags & 1) != 0;
+				relay.PickOne = relay.Kind == Q3Relay.RelayKind.Relay && (flags & 4) != 0;
+				return;
+			}
+
+			case "target_give":
+			case "target_remove_powerups":
+			case "target_print":
+			{
+				var go = NewEntityObject( e );
+				go.WorldPosition = Pos( e );
+				var target = go.AddComponent<Q3Target>();
+				target.Target = e.Target;
+				target.Message = e.Get( "message" );
+				target.Kind = cls.ToLowerInvariant() switch { "target_give" => Q3Target.TargetKind.Give, "target_remove_powerups" => Q3Target.TargetKind.RemovePowerups, _ => Q3Target.TargetKind.Print };
+				return;
+			}
+
+			case "shooter_rocket":
+			case "shooter_grenade":
+			case "shooter_plasma":
+			{
+				var go = NewEntityObject( e );
+				go.WorldPosition = Pos( e );
+				var shooter = go.AddComponent<Q3Shooter>();
+				shooter.Game = _game.Key;
+				shooter.Weapon = cls.ToLowerInvariant() switch { "shooter_grenade" => "weapon_grenadelauncher", "shooter_plasma" => "weapon_plasmagun", _ => "weapon_rocketlauncher" };
+				shooter.Direction = e.MoveDir;
+				if ( FindTargetEntity( e.Target ) is { } aim ) shooter.AimAt = Pos( aim );
+				shooter.Spread = MathF.Sin( e.Float( "random", 1 ) * MathF.PI / 180 );
+				return;
+			}
+
 			case "misc_model":
 			case "misc_gamemodel":
 			case "script_model":
@@ -122,7 +169,7 @@ sealed partial class MapLoader
 		}
 
 		var item = cls.ToLowerInvariant();
-		if ( item.StartsWith( "item_" ) || item.StartsWith( "weapon_" ) || item.StartsWith( "ammo_" ) || item is "team_ctf_redflag" or "team_ctf_blueflag" )
+		if ( item.StartsWith( "item_" ) || item.StartsWith( "weapon_" ) || item.StartsWith( "ammo_" ) || item.StartsWith( "holdable_" ) || item is "team_ctf_redflag" or "team_ctf_blueflag" )
 		{
 			var spot = NewEntityObject( e );
 			spot.WorldPosition = Pos( e );
@@ -224,8 +271,8 @@ sealed partial class MapLoader
 		if ( facing.LengthSquared < 0.5f ) return;
 
 		var go = NewEntityObject( e );
-		// in front of the surface, past the ripple its deform gives it
-		go.WorldPosition = opening.Center + facing * 4;
+		// just behind the surface: the game draws portal_sfx's cloud layers over the view, which a sheet in front covered
+		go.WorldPosition = opening.Center - facing * 6 * W;
 		go.WorldRotation = Rotation.LookAt( facing );
 		var view = go.AddComponent<PortalView>();
 		view.CameraPosition = Pos( camera );
@@ -677,6 +724,8 @@ sealed partial class MapLoader
 		button.Move = MoveVector( e, size, 4 );
 		button.Target = e.Target;
 		button.StartSound = FirstSound( "sound/movers/switches/butn2.wav", "sound/movers/switches/button1.wav" );
+		// buttons with health are shot (q3tourney6_ctf's trap): any hit uses them, as G_Damage's die/pain does
+		button.Health = e.Float( "health" );
 
 		// buttons without health are touched
 		if ( e.Float( "health" ) <= 0 )

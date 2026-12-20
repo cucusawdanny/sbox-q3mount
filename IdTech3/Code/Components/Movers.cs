@@ -8,7 +8,7 @@ public enum MoverKind { Door, Button, Plat, RotatingDoor }
 /// moves between a closed and an open position when touched, used or targeted.
 /// </summary>
 [Title( "idTech3 Mover" ), Category( "idTech3" ), Icon( "door_sliding" )]
-public sealed class Mover : Component, IId3Usable, Component.IPressable
+public sealed class Mover : Component, IId3Usable, Component.IPressable, Component.IDamageable
 {
 	[Property] public MoverKind Kind { get; set; }
 
@@ -33,6 +33,9 @@ public sealed class Mover : Component, IId3Usable, Component.IPressable
 
 	/// <summary>Can be opened by pressing use as well as by touching.</summary>
 	[Property] public bool Usable { get; set; } = true;
+
+	/// <summary>"health": shot open (func_button, func_door). Any hit sets it off, and it can be shot again (Use_BinaryMover from its die).</summary>
+	[Property] public float Health { get; set; }
 
 	/// <summary>Using an open mover closes it (RTCW TOGGLE / STAYOPEN), instead of keeping it open.</summary>
 	[Property] public bool Toggle { get; set; }
@@ -233,6 +236,12 @@ public sealed class Mover : Component, IId3Usable, Component.IPressable
 			return;
 		}
 		LocalPosition = _closedPosition + Move * _fraction;
+	}
+
+	void IDamageable.OnDamage( in DamageInfo damage )
+	{
+		if ( Health <= 0 || damage.Damage <= 0 ) return;
+		Use( damage.Attacker );
 	}
 
 	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e )

@@ -191,23 +191,30 @@ public sealed class Teleporter : Component, Component.ITriggerListener
 
 	void ITriggerListener.OnTriggerEnter( Collider other )
 	{
-		var pc = Id3Entity.PlayerOf( other );
-		if ( pc is null && other.IsValid() && other.GameObject.Components.GetInAncestorsOrSelf<Bot>() is { Alive: true } npc )
+		if ( other.IsValid() ) Send( other.GameObject, Destination, DestinationYaw, OutSound, Sound );
+	}
+
+	/// <summary>TeleportPlayer: a player or a living bot to <paramref name="destination"/>, facing <paramref name="yaw"/>, leaving at 400.</summary>
+	public static void Send( GameObject who, Vector3 destination, float yaw, SoundEvent outSound, SoundEvent inSound )
+	{
+		if ( !who.IsValid() ) return;
+		var pc = who.Components.GetInAncestorsOrSelf<PlayerController>();
+		if ( pc is null && who.Components.GetInAncestorsOrSelf<Bot>() is { Alive: true } npc )
 		{
-			if ( OutSound is not null ) Effects.Emit( OutSound, npc.WorldPosition );
-			npc.Teleport( Destination, DestinationYaw );
-			if ( Sound is not null ) Effects.Emit( Sound, Destination );
+			if ( outSound is not null ) Effects.Emit( outSound, npc.WorldPosition );
+			npc.Teleport( destination, yaw );
+			if ( inSound is not null ) Effects.Emit( inSound, destination );
 			return;
 		}
 		if ( pc is null || pc.IsProxy ) return;
 
-		var rot = Rotation.FromYaw( DestinationYaw );
-		if ( OutSound is not null ) Effects.Emit( OutSound, pc.WorldPosition );
-		pc.WorldPosition = Destination;
+		var rot = Rotation.FromYaw( yaw );
+		if ( outSound is not null ) Effects.Emit( outSound, pc.WorldPosition );
+		pc.WorldPosition = destination;
 		pc.Transform.ClearInterpolation();
-		pc.EyeAngles = new Angles( 0, DestinationYaw, 0 );
+		pc.EyeAngles = new Angles( 0, yaw, 0 );
 		if ( pc.Body.IsValid() ) pc.Body.Velocity = rot.Forward * U( 400 );
-		if ( Sound is not null ) Effects.Emit( Sound, Destination );
+		if ( inSound is not null ) Effects.Emit( inSound, destination );
 	}
 }
 
@@ -264,8 +271,15 @@ public sealed class JumpPad : Component, Component.ITriggerListener
 	void Push( Collider other )
 	{
 		if ( !other.IsValid() || !_thrown.Add( other ) ) return;
-		if ( other.IsValid() && other.GameObject.Components.GetInAncestorsOrSelf<PlayerController>() is null
-			&& other.GameObject.Components.GetInAncestorsOrSelf<Bot>() is { Alive: true } npc )
+		Throw( other.GameObject );
+	}
+
+	/// <summary>Throws a player or a living bot (a touch, or target_push being used).</summary>
+	public void Throw( GameObject who )
+	{
+		if ( !who.IsValid() ) return;
+		if ( who.Components.GetInAncestorsOrSelf<PlayerController>() is null
+			&& who.Components.GetInAncestorsOrSelf<Bot>() is { Alive: true } npc )
 		{
 			var launch = LaunchVelocity();
 			if ( launch.LengthSquared > 1 ) npc.Launch( launch );
@@ -273,7 +287,7 @@ public sealed class JumpPad : Component, Component.ITriggerListener
 			return;
 		}
 
-		var pc = Id3Entity.PlayerOf( other );
+		var pc = who.Components.GetInAncestorsOrSelf<PlayerController>();
 		if ( pc is null || pc.IsProxy || !pc.Body.IsValid() ) return;
 
 		var velocity = LaunchVelocity( fallGravity: Scene.PhysicsWorld.Gravity.Length * pc.Body.GravityScale );

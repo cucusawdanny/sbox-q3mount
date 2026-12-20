@@ -13,6 +13,9 @@ public sealed class PlayerPowerups : Component
 	/// <summary>The powerups the player can use here.</summary>
 	public static bool Supported( string item ) => item is "item_quad" or "item_haste" or "item_regen";
 
+	/// <summary>target_remove_powerups.</summary>
+	public void Clear() => _held.Clear();
+
 	public bool Has( string item ) => _held.TryGetValue( item, out var left ) && !left;
 
 	public void Give( string item, string game )

@@ -149,6 +149,9 @@ public sealed partial class Bot : Component, Component.IDamageable
 	/// <summary>True if it has picked up this weapon.</summary>
 	public bool Has( string className ) => _weapons.Any( w => w.Class == className );
 
+	/// <summary>target_remove_powerups: every powerup it holds is gone.</summary>
+	public void RemovePowerups() => _powerups.Clear();
+
 	public bool Powered( string powerup ) => _powerups.TryGetValue( powerup, out var left ) && !left;
 
 	/// <summary>How much of an INVENTORY_ entry of the bot files it holds.</summary>
@@ -1351,7 +1354,7 @@ public sealed class ItemBob : Component
 		if ( Extra.TryGetValue( className, out var extra ) && game.Fs.Exists( extra ) && Model.Load( game.FileResourcePath( extra, ".vmdl" ) ) is { IsError: false } second )
 		{
 			var layer = new GameObject( visual, true, "extra" );
-			layer.AddComponent<ModelRenderer>().Model = second;
+			var shell = layer.AddComponent<ModelRenderer>(); shell.Model = second; shell.RenderType = ModelRenderer.ShadowRenderType.Off; // the bubble casts no shadow in the game
 		}
 
 		var bob = visual.AddComponent<ItemBob>();

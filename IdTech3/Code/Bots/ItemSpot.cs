@@ -18,6 +18,9 @@ public sealed class ItemSpot : Component
 	/// <summary>The map's own respawn time for this item ("wait"), 0 for the game's default.</summary>
 	[Property] public float Wait { get; set; }
 
+	/// <summary>Has a targetname: not there at the start, only handed over by a target_give (FinishSpawningItem).</summary>
+	[Property] public bool GiveOnly { get; set; }
+
 	protected override void OnEnabled() => Registry<ItemSpot>.Add( this );
 	protected override void OnDisabled() => Registry<ItemSpot>.Remove( this );
 
@@ -27,6 +30,13 @@ public sealed class ItemSpot : Component
 	/// <summary>Quake III lets an item fall to the floor when the map starts: it rests 15 units up, the half height of its box.</summary>
 	protected override void OnStart()
 	{
+		if ( GiveOnly )
+		{
+			_taken = true;
+			_back = 1e9f;
+			Show( false );
+			return;
+		}
 		if ( Dropped || Suspended || _settled ) return;
 		_settled = true;
 		var from = WorldPosition;
@@ -112,37 +122,52 @@ public sealed class ItemSpot : Component
 		{
 			var offset = player.WorldPosition + Vector3.Up * U( 24 ) - WorldPosition;
 			if ( player.IsProxy || offset.WithZ( 0 ).LengthSquared > U( 36 ) * U( 36 ) || MathF.Abs( offset.z ) > U( 56 ) ) continue;
-			if ( power )
-			{
-				player.GameObject.Components.GetOrCreate<PlayerPowerups>().Give( ClassName, Game );
-				Taken( player.WorldPosition );
-				return;
-			}
-			if ( !gear )
-			{
-				if ( !Heal( player.GameObject ) ) continue;
-				Taken( player.WorldPosition );
-				return;
-			}
-			if ( player.GetComponent<BaseInventoryComponent>() is not { } inventory ) continue;
-
-			if ( Arsenal.All.FirstOrDefault( w => w.AmmoClass == ClassName ) is { } boxed )
-			{
-				var held = inventory.Items.OfType<Q3PlayerWeapon>().FirstOrDefault( w => w.ClassName == boxed.Class );
-				if ( held is null || held.Rounds >= 200 ) continue;
-				held.Rounds = Math.Min( 200, held.Rounds + boxed.Box );
-			}
-			else
-			{
-				if ( GameData.Find( Game ) is not { } game ) continue;
-				var weapons = inventory.Items.OfType<Q3PlayerWeapon>().Where( w => w.ClassName == ClassName ).ToList();
-				if ( weapons.Count > 0 && weapons[0].Rounds >= 200 ) continue;
-				if ( weapons.Count > 0 ) weapons[0].Rounds = Math.Min( 200, weapons[0].Rounds + (weapons[0].Weapon?.Loaded ?? 10) );
-				else if ( inventory.Pickup( $"mount://{game.Ident}/entities/items/{game.Dir}_{ClassName}.prefab" ) is null ) continue;
-			}
+			if ( !Apply( player ) ) continue;
 			Taken( player.WorldPosition );
 			return;
 		}
+	}
+
+	/// <summary>What the item does for a player; false if it is no use to them now.</summary>
+	bool Apply( PlayerController player )
+	{
+		bool gear = ClassName.StartsWith( "weapon_" ) || ClassName.StartsWith( "ammo_" );
+		if ( PlayerPowerups.Supported( ClassName ) )
+		{
+			player.GameObject.Components.GetOrCreate<PlayerPowerups>().Give( ClassName, Game );
+			return true;
+		}
+		if ( !gear && !ClassName.StartsWith( "item_health" ) && !ClassName.StartsWith( "item_armor" ) ) return false;
+		if ( !gear ) return Heal( player.GameObject );
+		if ( player.GetComponent<BaseInventoryComponent>() is not { } inventory ) return false;
+
+		if ( Arsenal.All.FirstOrDefault( w => w.AmmoClass == ClassName ) is { } boxed )
+		{
+			var held = inventory.Items.OfType<Q3PlayerWeapon>().FirstOrDefault( w => w.ClassName == boxed.Class );
+			if ( held is null || held.Rounds >= 200 ) return false;
+			held.Rounds = Math.Min( 200, held.Rounds + boxed.Box );
+			return true;
+		}
+		if ( GameData.Find( Game ) is not { } game ) return false;
+		var weapons = inventory.Items.OfType<Q3PlayerWeapon>().Where( w => w.ClassName == ClassName ).ToList();
+		if ( weapons.Count > 0 && weapons[0].Rounds >= 200 ) return false;
+		if ( weapons.Count > 0 ) weapons[0].Rounds = Math.Min( 200, weapons[0].Rounds + (weapons[0].Weapon?.Loaded ?? 10) );
+		else if ( inventory.Pickup( $"mount://{game.Ident}/entities/items/{game.Dir}_{ClassName}.prefab" ) is null ) return false;
+		return true;
+	}
+
+	/// <summary>
+	/// target_give: the item goes straight to whoever set it off (Touch_Item), with its pickup sound, wherever they are.
+	/// A give-only item stays hidden afterwards.
+	/// </summary>
+	public bool GiveTo( GameObject who )
+	{
+		if ( ClassName is null || !who.IsValid() ) return false;
+		bool given = who.Components.GetInAncestorsOrSelf<Bot>() is { Alive: true } bot
+			? bot.Pickup( ClassName )
+			: who.Components.GetInAncestorsOrSelf<PlayerController>() is { IsProxy: false } player && Apply( player );
+		if ( given ) Effects.Play( Game, PickupSound( ClassName ), who.WorldPosition );
+		return given;
 	}
 
 	/// <summary>The sound the game plays for picking this item up.</summary>
