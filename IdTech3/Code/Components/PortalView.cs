@@ -34,7 +34,10 @@ public sealed class PortalView : Component
 
 		var sheet = new GameObject( GameObject, true, "portal sheet" ) { Flags = GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked };
 		sheet.AddComponent<ModelRenderer>().Model = Model.Builder.AddMesh( Oval( Picture( picture ) ) ).Create();
+		_sheet = sheet;
 	}
+
+	GameObject _sheet;
 
 	/// <summary>One opaque, full bright stage of the map shader showing the camera's picture.</summary>
 	Material Picture( Texture picture )
@@ -79,5 +82,8 @@ public sealed class PortalView : Component
 		// only worth drawing when someone is near
 		if ( _camera.IsValid() && Scene.Camera.IsValid() )
 			_camera.Enabled = (Scene.Camera.WorldPosition - WorldPosition).Length < Range;
+		// a portal is one-sided: from behind the game shows the open hole, not the view (q3dm11)
+		if ( _sheet.IsValid() && Scene.Camera.IsValid() )
+			_sheet.Enabled = Vector3.Dot( Scene.Camera.WorldPosition - WorldPosition, WorldRotation.Forward ) > 0;
 	}
 }
