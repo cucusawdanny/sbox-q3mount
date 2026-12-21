@@ -1,0 +1,23 @@
+var res = new List<string>();
+foreach ( var map in new[]{ "q3dm17", "q3dm6" } )
+{
+  Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( $"mount://quake3/baseq3/maps/{map}.bsp.scene" ) ); await Task.Delay( 3500 );
+  var scene = Game.ActiveScene; foreach ( var p in scene.GetAllComponents<PlayerController>().ToArray() ) p.GameObject.Enabled = false;
+  var hurts = scene.GetAllComponents<TriggerHurt>().ToList();
+  var spk = scene.GetAllComponents<IdTech3.Speaker>().Where( s => s.CharacterSound?.StartsWith( "falling" ) == true ).ToList();
+  var sp = scene.GetAllComponents<SpawnPoint>().First().WorldPosition;
+  res.Add( $"{map}: trigger_hurt {hurts.Count} falling speakers {spk.Count}" );
+  if ( hurts.Count == 0 ) continue;
+  var big = hurts.OrderByDescending( h => h.GetComponent<Collider>().GetWorldBounds().Size.x * h.GetComponent<Collider>().GetWorldBounds().Size.y ).First();
+  var b = big.GetComponent<Collider>().GetWorldBounds();
+  var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( sp ) ).GetComponent<IdTech3.Bot>();
+  bot.Roam = false; bot.Aggressive = false; await Task.Delay( 400 );
+  var above = new Vector3( b.Center.x, b.Center.y, b.Maxs.z + 700 );
+  bot.WorldPosition = above;
+  float hp0 = bot.Health; bool gibbed = false; bool dead = false; var rend = bot.GameObject.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).ToList();
+  var t0 = Time.Now; float minZ = 1e9f;
+  while ( Time.Now - t0 < 8 && bot.IsValid ) { await Task.Delay( 50 ); minZ = MathF.Min( minZ, bot.WorldPosition.z ); if ( !bot.Alive ) { dead = true; break; } }
+  await Task.Delay( 300 );
+  res.Add( $"  dropped from z {above.z:0}, hurt volume top {b.Maxs.z:0}: died {dead} after {Time.Now - t0:0.0}s, health {bot.Health:0}, body hidden {rend.All( r => !r.Enabled )}, gibs in scene {scene.GetAllObjects( true ).Count( o => o.Name == "gib" )}, min z {minZ:0}" );
+}
+return res;

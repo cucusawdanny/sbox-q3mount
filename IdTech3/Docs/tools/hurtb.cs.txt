@@ -1,0 +1,5 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm17.bsp.scene" ) ); await Task.Delay( 3000 );
+var scene = Game.ActiveScene; var r = new List<string>();
+foreach ( var h in scene.GetAllComponents<TriggerHurt>() ) { var b = h.GetComponent<Collider>().GetWorldBounds(); r.Add( $"hurt {b.Mins} .. {b.Maxs} damage {h.Damage}" ); }
+var i = scene.GetAllComponents<IdTech3.ItemSpot>().First( x => x.ClassName == "item_armor_combat" ).WorldPosition;
+r.Add( $"item {i}" ); return r;

@@ -1,0 +1,8 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 4000 );
+var scene = Game.ActiveScene; var r = new List<string>(); var sps = scene.GetAllComponents<SpawnPoint>().ToList();
+var pl = scene.GetAllComponents<PlayerController>().First(); pl.WorldPosition = sps[2].WorldPosition + Vector3.Up * 20; await Task.Delay( 500 );
+var at = pl.WorldPosition + pl.WorldRotation.Forward * 200;
+var go = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( at ) ); var bot = go.GetComponent<IdTech3.Bot>();
+r.Add( $"start {at}" ); var prev = bot.WorldPosition; int jumps = 0, still = 0; float dist = 0;
+for ( int i = 0; i < 60; i++ ) { await Task.Delay( 1000 ); var d = (bot.WorldPosition - prev).Length; dist += d; if ( d > 350 ) { jumps++; r.Add( $"t={i + 1}s JUMP {d:0} to {bot.WorldPosition}" ); } if ( d < 5 ) still++; prev = bot.WorldPosition; }
+r.Add( $"60s: travelled {dist:0}, jumps {jumps}, still seconds {still}" ); return r;

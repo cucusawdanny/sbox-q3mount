@@ -1,0 +1,40 @@
+var maps = new[]{ "q3dm19", "q3dm14", "q3wxs3", "q3tourney6" };
+var r = new List<string>();
+var clock = System.Diagnostics.Stopwatch.StartNew();
+foreach ( var map in maps )
+{
+	if ( clock.Elapsed.TotalSeconds > 110 ) { r.Add( "stopped before " + map ); break; }
+	Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( $"mount://quake3/baseq3/maps/{map}.bsp.scene" ) );
+	await Task.Delay( 1200 );
+	var scene = Game.ActiveScene;
+	foreach ( var p in scene.GetAllComponents<PlayerController>().ToArray() ) p.GameObject.Enabled = false;
+	var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( scene.GetAllComponents<SpawnPoint>().First().WorldPosition ) ).GetComponent<IdTech3.Bot>();
+	bot.Roam = false; bot.Aggressive = false;
+	await Task.Delay( 400 );
+	var aas = scene.GetAllComponents<IdTech3.BotMap>().First().Navigation;
+	var list = aas.Reachability.Where( x => x.Travel == IdTech3.Formats.AasTravel.FuncBob ).ToArray();
+	int float_ = 0, ok = 0, tried = 0; IdTech3.Bot.GaveUp = 0;
+	foreach ( var reach in list.Where( ( x, i ) => i % Math.Max( 1, list.Length / 6 ) == 0 ).Take( 6 ) )
+	{
+		tried++;
+		bot.Stop(); bot.WorldPosition = reach.Start; await Task.Delay( 100 + tried * 311 % 1500 );
+		var secs = bot.GoTo( reach.End ); if ( secs is null ) continue;
+		var t0 = Time.Now; int bad = 0; int g0 = IdTech3.Bot.GaveUp;
+		while ( bot.Travelling && Time.Now - t0 < 50 )
+		{
+			await Task.Delay( 40 );
+			var f = bot.WorldPosition; var span = MathF.Abs( reach.End.z - reach.Start.z );
+			bool mid = f.z > MathF.Min( reach.Start.z, reach.End.z ) + 80 && f.z < MathF.Max( reach.Start.z, reach.End.z ) - 80 || (f - reach.Start).WithZ(0).Length > 100 && (f - reach.End).WithZ(0).Length > 100;
+			if ( !mid ) continue;
+			bool on = false;
+			foreach ( var b in scene.GetAllComponents<IdTech3.Bobbing>() )
+			{ var box = b.GetComponent<Collider>().GetWorldBounds(); if ( MathF.Abs( f.z - box.Maxs.z ) < 40 && (f - box.ClosestPoint( f )).WithZ( 0 ).Length < 4 ) on = true; }
+			if ( !on ) bad++;
+		}
+		bad = IdTech3.Bot.GaveUp - g0; if ( bad > 0 ) float_++; else ok++;
+		var off = bot.WorldPosition - reach.End;
+		if ( bad > 0 ) r.Add( $"{map} gave up {bad}x, leg {reach.Start}->{reach.End}, took {Time.Now - t0:0}s" );
+	}
+	r.Add( $"{map}: {ok}/{tried} rode, {float_} floated" );
+}
+return r;

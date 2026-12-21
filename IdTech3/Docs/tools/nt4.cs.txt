@@ -1,0 +1,15 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3500 );
+var r = new List<string>(); try {
+var scene = Game.ActiveScene; var player = scene.GetAllComponents<PlayerController>().First(); var sp = scene.GetAllComponents<SpawnPoint>().First().WorldPosition;
+foreach ( var b0 in scene.GetAllComponents<IdTech3.Bot>().ToList() ) b0.GameObject.Destroy();
+var B = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance; var f = typeof( IdTech3.Bot ).GetField( "_enemy", B );
+var go = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( sp + Vector3.Forward * 200 ) ); var bot = go.GetComponent<IdTech3.Bot>();
+bot.Roam = false; 
+if ( player.GameObject.Tags.Has( "notarget" ) ) Sandbox.ConsoleSystem.Run( "notarget" );
+player.WorldPosition = sp; await Task.Delay( 3000 ); r.Add( $"normal: bot has enemy {f.GetValue( bot ) is not null}" );
+Sandbox.ConsoleSystem.Run( "notarget" ); await Task.Delay( 3000 ); r.Add( $"notarget {player.GameObject.Tags.Has( "notarget" )}: bot has enemy {f.GetValue( bot ) is not null}" );
+Sandbox.ConsoleSystem.Run( "notarget" ); await Task.Delay( 7000 ); r.Add( $"valid bot {bot.IsValid()} go {go.IsValid()} player {player.IsValid()}" ); r.Add( $"off again {player.GameObject.Tags.Has( "notarget" )}: bot has enemy {f.GetValue( bot ) is not null} dist {(bot.WorldPosition - player.WorldPosition).Length:0}" );
+player.WorldPosition = bot.WorldPosition + Vector3.Forward * 150; await Task.Delay( 3000 ); r.Add( $"adjacent: bot has enemy {f.GetValue( bot ) is not null} bot {bot.WorldPosition} player {player.WorldPosition} tag {player.GameObject.Tags.Has( "notarget" )}" );
+
+} catch ( Exception e ) { r.Add( e.ToString() ); }
+return r;

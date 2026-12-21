@@ -1,0 +1,3 @@
+var g = IdTech3.GameData.Find( "quake3/baseq3" ); var r = new List<string>();
+foreach ( var p in new[] { "levelshots/q3dm1", "models/players/sarge/icon_default", "models/players/sarge/icon_red", "icons/iconw_rocket", "gfx/2d/select" } ) r.Add( $"{p}: {g.FindImage( p )}" );
+return r;

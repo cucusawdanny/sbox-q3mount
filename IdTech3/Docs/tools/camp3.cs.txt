@@ -1,0 +1,7 @@
+var bot = Game.ActiveScene.GetAllComponents<IdTech3.Bot>().First();
+var B = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance; var T = typeof( IdTech3.Bot );
+var cn = T.GetMethod( "CampNow", B ); T.GetField( "_weapon", B ).SetValue( bot, IdTech3.Arsenal.All.First( w => w.Class == "weapon_railgun" ) ); bot.Health = 125;
+int n = 0; while ( !(bool)cn.Invoke( bot, null ) && n++ < 500 ) T.GetField( "_campAgain", B ).SetValue( bot, (TimeUntil)0 );
+var r = new List<string>(); var t0 = Time.Now;
+for ( int i = 0; i < 40; i++ ) { await Task.Delay( 250 ); var f = (TimeUntil)T.GetField( "_campFor", B ).GetValue( bot ); r.Add( $"{Time.Now-t0:0.0} camp {bot.Camping} rel {f.Relative:0.0} enemy {bot.Enemy is not null} hp {bot.Health}" ); cn.Invoke( bot, null ); if ( !bot.Camping ) break; }
+return r;

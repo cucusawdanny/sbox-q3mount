@@ -1,0 +1,21 @@
+// two bots on q3dm1: they should score on each other, respawn and keep moving
+var file = await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" );
+Game.ActiveScene.Load( file );
+await Task.Delay( 4000 );
+var scene = Game.ActiveScene;
+foreach ( var p in scene.GetAllComponents<PlayerController>().ToArray() ) p.GameObject.Enabled = false;
+var spawns = scene.GetAllComponents<SpawnPoint>().ToArray();
+var bots = new List<IdTech3.Bot>();
+var i = 0;
+foreach ( var name in new[] { "sarge", "anarki", "xaero" } )
+{
+	var prefab = PrefabFile.Load( $"mount://quake3/entities/npcs/baseq3_{name}.prefab" );
+	bots.Add( GameObject.Clone( prefab, new Transform( spawns[i++ % spawns.Length].WorldPosition ) ).GetComponent<IdTech3.Bot>() );
+}
+var frames = new HashSet<string>(); float lowestHealth = 125; var t0 = Time.Now;
+for ( var s = 0; s < 240; s++ )
+{
+	await Task.Delay( 250 );
+	foreach ( var b in bots ) { lowestHealth = MathF.Min( lowestHealth, b.Health ); var m = b.GetComponentInChildren<ModelRenderer>()?.Model; if ( m is not null ) frames.Add( m.ResourcePath ); }
+}
+return new { seconds = Time.Now - t0, scores = bots.Select( b => $"{b.GameObject.Name}:{b.Score} hp {b.Health}" ).ToArray(), lowestHealth, distinctFrames = frames.Count, animator = bots[0].GetComponent<IdTech3.BotAnimator>() is not null };

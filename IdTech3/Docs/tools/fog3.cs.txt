@@ -1,0 +1,17 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3tourney2.bsp.scene" ) ); await Task.Delay( 2500 );
+var scene = Game.ActiveScene; var vv = scene.GetAllComponents<IdTech3.ViewVolumes>().First(); var player = scene.GetAllComponents<PlayerController>().First();
+var p = new Vector3( 544, -32, -252 ); var fl = scene.Trace.Ray( p, p - Vector3.Up*90 ).WithoutTags("player","npc","trigger").Run().EndPosition;
+var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( fl + Vector3.Forward*100 ) ).GetComponent<IdTech3.Bot>();
+var g = new GameObject( true, "dbgcam" ); var cam = g.AddComponent<CameraComponent>(); cam.Priority = 1000; cam.FieldOfView = 70;
+var vol = vv.Volumes.Where( v => !v.Liquid ).First( v => IdTech3.ViewVolumes.Contains( v, p ) );
+var r = new List<string>{ g.Id.ToString() };
+// camera well outside the volume looking at the bot and body
+Vector3 cp = default; foreach ( var d in new[]{ new Vector3(0,-400,150), new Vector3(0,400,150), new Vector3(-400,0,150), new Vector3(400,0,150), new Vector3(0,0,400) } ) { var q = fl + d; if ( !IdTech3.ViewVolumes.Contains( vol, q ) && !scene.Trace.Ray( fl + Vector3.Up*40, q ).WithoutTags("player","npc","trigger").Run().Hit ) { cp = q; break; } }
+r.Add( $"camera {cp}" );
+_ = Task.Run( async () => { for ( int i = 0; i < 600; i++ ) { await GameTask.MainThread(); player.WorldPosition = fl - Vector3.Forward*100; player.Body.Velocity = Vector3.Zero; bot.Health = 999; bot.WorldPosition = fl + Vector3.Forward*100; cam.WorldPosition = cp; cam.WorldRotation = Rotation.LookAt( fl + Vector3.Up*40 - cp ); await Task.Delay( 30 ); } } );
+await Task.Delay( 1500 );
+r.Add( $"main camera is dbgcam: {scene.Camera.GameObject.Name} fogged {vv.Fogged}" );
+foreach ( var rr in bot.GameObject.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) ) r.Add( $"bot {rr.GameObject.Name} tint {rr.Tint}" );
+var qm = player.GetComponent<IdTech3.Q3PlayerModel>(); r.Add( $"player q3 model {qm is not null}" );
+if ( qm is not null ) foreach ( var rr in qm.GameObject.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).Take(4) ) r.Add( $"body {rr.GameObject.Name} en {rr.Enabled} tint {rr.Tint}" );
+return r;

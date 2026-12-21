@@ -1,0 +1,21 @@
+var results = new List<object>();
+var prefab = PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" );
+foreach ( var map in new[] { "q3dm1", "q3dm17" } )
+{
+	var file = await ResourceLibrary.LoadAsync<SceneFile>( $"mount://quake3/baseq3/maps/{map}.bsp.scene" );
+	Game.ActiveScene.Load( file );
+	await Task.Delay( 3000 );
+	var scene = Game.ActiveScene;
+	var spawn = scene.GetAllComponents<SpawnPoint>().First();
+	var bot = GameObject.Clone( prefab, new Transform( spawn.WorldPosition ) );
+	var last = bot.WorldPosition; float travelled = 0, biggest = 0; var track = new List<string>(); var t0 = Time.Now;
+	for ( int i = 0; i < 80; i++ )
+	{
+		await Task.Delay( 250 );
+		if ( !bot.IsValid() ) { track.Add( "bot gone" ); break; }
+		var p = bot.WorldPosition; var d = (p - last).Length; travelled += d; biggest = MathF.Max( biggest, d ); last = p;
+		if ( i % 8 == 0 ) track.Add( $"{p.x:0},{p.y:0},{p.z:0}" );
+	}
+	results.Add( new { map, gameSeconds = Time.Now - t0, travelled = (int)travelled, biggestStepPerSample = (int)biggest, itemSpots = scene.GetAllComponents<IdTech3.ItemSpot>().Count(), track = string.Join( " | ", track ) } );
+}
+return results;

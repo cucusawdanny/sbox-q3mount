@@ -1,0 +1,14 @@
+var results = new List<string>();
+for ( int round = 0; round < 3; round++ )
+{
+  Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3000 );
+  var scene = Game.ActiveScene; foreach ( var p in scene.GetAllComponents<PlayerController>().ToArray() ) p.GameObject.Enabled = false;
+  var sp = scene.GetAllComponents<SpawnPoint>().ToArray();
+  var pf = PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" );
+  var lo = GameObject.Clone( pf, new Transform( sp[round % sp.Length].WorldPosition ) ).GetComponent<IdTech3.Bot>();
+  var hi = GameObject.Clone( pf, new Transform( sp[(round + 3) % sp.Length].WorldPosition ) ).GetComponent<IdTech3.Bot>();
+  lo.Skill = 1; hi.Skill = 5;
+  await Task.Delay( 90000 );
+  results.Add( $"round {round}: skill1 score {lo.Score} | skill5 score {hi.Score}" );
+}
+return results;

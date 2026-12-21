@@ -1,0 +1,9 @@
+var scene = Game.ActiveScene; var player = scene.GetAllComponents<PlayerController>().First();
+var res = new List<string>();
+foreach ( var r in scene.GetAllComponents<ModelRenderer>() )
+{
+  if ( r.Model is null || !r.Model.Name.Contains( "rocketl" ) ) continue;
+  res.Add( $"{r.GameObject.Name} parent={r.GameObject.Parent?.Name} en={r.Enabled && r.GameObject.Enabled} pos={r.WorldPosition} scale={r.WorldScale} overlay={r.RenderOptions.Overlay} game={r.RenderOptions.Game}" );
+}
+res.Add( "player " + player.WorldPosition );
+return res;

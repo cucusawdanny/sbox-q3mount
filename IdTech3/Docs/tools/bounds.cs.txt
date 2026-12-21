@@ -1,0 +1,8 @@
+var res = new List<string>();
+foreach ( var w in IdTech3.Arsenal.All )
+{
+  var f = w.Class switch { "weapon_grenadelauncher" => "grenadel", "weapon_rocketlauncher" => "rocketl", "weapon_plasmagun" => "plasma", _ => w.Class["weapon_".Length..] };
+  var m = Model.Load( $"mount://quake3/baseq3/models/weapons2/{f}/{f}.md3.vmdl" );
+  res.Add( $"{w.Class}: {m.Bounds.Mins} .. {m.Bounds.Maxs}" );
+}
+return res;

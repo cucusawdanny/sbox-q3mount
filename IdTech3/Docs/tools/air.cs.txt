@@ -1,0 +1,5 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm17.bsp.scene" ) ); await Task.Delay( 3000 );
+var scene = Game.ActiveScene; var r = new List<string>();
+foreach ( var i in scene.GetAllComponents<IdTech3.ItemSpot>().Where( i => i.WorldPosition.z < -2300 ).Take( 4 ) )
+{ var t = scene.Trace.Ray( i.WorldPosition + Vector3.Up * 8, i.WorldPosition + Vector3.Down * 48 ).Run(); r.Add( $"{i.ClassName} {i.WorldPosition} hit {t.Hit} {t.GameObject?.Name} dist {t.Distance:0.0} tags {(t.GameObject is null ? "" : string.Join( ",", t.GameObject.Tags.TryGetAll() ))}" ); }
+return r;

@@ -1,0 +1,14 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm17.bsp.scene" ) ); await Task.Delay( 3000 );
+var scene = Game.ActiveScene; var r = new List<string>();
+var it = scene.GetAllComponents<IdTech3.ItemSpot>().Where( i => i.WorldPosition.z < -2300 ).ToList();
+r.Add( $"{it.Count} items below -2300: " + string.Join( ", ", it.Select( i => $"{i.ClassName}@{i.WorldPosition.x:0},{i.WorldPosition.y:0}" ) ) );
+var t = scene.Trace.Ray( it[0].WorldPosition + Vector3.Up * 8, it[0].WorldPosition + Vector3.Down * 48 ).Run();
+var go = t.GameObject; r.Add( $"hit {go.Name} pos {go.WorldPosition} comps {string.Join( ",", go.Components.GetAll().Select( c => c.GetType().Name ) )} parent {go.Parent?.Name}" );
+foreach ( var m in go.Components.GetAll<ModelCollider>() ) r.Add( $"collider model {m.Model?.ResourcePath} bounds {m.Model?.Bounds}" );
+foreach ( var m in go.Components.GetAll<ModelRenderer>() ) r.Add( $"renderer {m.Model?.ResourcePath} mats {m.Model?.Materials.Count()}" );
+// overall: other sky objects, and the lowest solid
+r.Add( $"objects named sky: {scene.GetAllObjects( true ).Count( o => o.Name == "sky" )}" );
+var down = scene.Trace.Ray( new Vector3( -384, 64, -2300 ), new Vector3( -384, 64, -4000 ) ).Run(); r.Add( $"below the item: hit {down.Hit} {down.GameObject?.Name} at z {down.HitPosition.z:0}" );
+var up = scene.Trace.Ray( new Vector3( -384, 64, -2300 ), new Vector3( -384, 64, 400 ) ).Run(); r.Add( $"above the item: hit {up.Hit} {up.GameObject?.Name} at z {up.HitPosition.z:0}" );
+var bm = scene.GetAllComponents<IdTech3.BotMap>().First(); await Task.Delay( 500 ); r.Add( $"router {bm.Router() is not null}" );
+return r;

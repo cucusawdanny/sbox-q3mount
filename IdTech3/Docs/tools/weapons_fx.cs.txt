@@ -1,0 +1,28 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) );
+await Task.Delay( 2500 );
+var scene = Game.ActiveScene; var r = new List<string>();
+var player = scene.GetAllComponents<PlayerController>().First();
+var inv = player.GetComponent<BaseInventoryComponent>();
+foreach ( var w in IdTech3.Arsenal.All ) inv.Pickup( $"mount://quake3/entities/items/baseq3_{w.Class}.prefab" );
+var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( player.WorldPosition + Vector3.Forward * 400 ) ).GetComponent<IdTech3.Bot>();
+bot.Roam = false; bot.Aggressive = false; bot.GameObject.Enabled = true;
+foreach ( var w in inv.Items.OfType<IdTech3.Q3PlayerWeapon>() ) w.Rounds = 100;
+int n = 0;
+foreach ( var weapon in inv.Items.OfType<IdTech3.Q3PlayerWeapon>().ToList() )
+{
+	inv.Switch( weapon, false );
+	await Task.Delay( 700 );
+	player.EyeAngles = Rotation.LookAt( bot.WorldPosition + Vector3.Up * 20 - player.EyePosition ).Angles();
+	bot.Health = 500;
+	int before = scene.GetAllObjects( true ).Count();
+	int rounds = weapon.Rounds;
+	weapon.PrimaryAttack();
+	await Task.Delay( 25 );
+	var view = weapon.ViewModel; var views = new List<GameObject>{ weapon.WorldModel };
+	var flash = view?.Children.FirstOrDefault( c => c.Name == "flash" );
+	var barrel = view?.Children.FirstOrDefault( c => c.Name == "barrel" );
+	int fx = scene.GetAllObjects( true ).Count() - before;
+	r.Add( $"{weapon.ClassName}: rounds {rounds}->{weapon.Rounds}, view {(view is not null)}, flash {(flash?.Enabled)}, barrel {(barrel is not null)}, new objects {fx}, world {(weapon.WorldModel is not null)} hold {weapon.HoldType}" );
+	await Task.Delay( 800 );
+}
+return r;

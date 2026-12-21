@@ -1,0 +1,5 @@
+var scene = Game.ActiveScene; var bot = scene.GetAllComponents<IdTech3.Bot>().First();
+var l = new List<string>();
+foreach ( var r in bot.GameObject.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) ) l.Add( $"bot {r.GameObject.Name} tint {r.Tint}" );
+foreach ( var b in scene.GetAllComponents<IdTech3.ItemBob>().Take(3) ) foreach ( var r in b.GameObject.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) ) l.Add( $"item {r.GameObject.Name} {r.WorldPosition} tint {r.Tint}" );
+return l;

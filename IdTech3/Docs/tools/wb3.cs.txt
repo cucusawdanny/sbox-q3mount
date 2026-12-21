@@ -1,0 +1,13 @@
+var scene = Game.ActiveScene;
+var vv = scene.GetAllComponents<IdTech3.ViewVolumes>().First();
+var player = scene.GetAllComponents<PlayerController>().First();
+var bot = scene.GetAllComponents<IdTech3.Bot>().First();
+var c = new Vector3( 220, -1320, -480 );
+for ( int i=0;i<10;i++ ){ player.WorldPosition = c; player.Body.Velocity = Vector3.Zero; bot.WorldPosition = c + Vector3.Forward*70 + Vector3.Left*20; await Task.Delay(30);}
+var cam = scene.GetAllComponents<CameraComponent>().First( x => x.GameObject.Name=="dbgcam" );
+// camera must be in a water volume and with a clear line
+foreach ( var off in new[]{ new Vector3(-90,-120,30), new Vector3(150,-120,30), new Vector3(60,-160,30), new Vector3(60,120,30) } )
+{ var p = c + off; var tr = scene.Trace.Ray( c + Vector3.Up*30, p ).WithoutTags("player","npc","trigger").Run(); if ( !tr.Hit ) { cam.WorldPosition = p; break; } }
+cam.WorldRotation = Rotation.LookAt( (c + Vector3.Forward*50 + Vector3.Up*20) - cam.WorldPosition );
+for ( int i=0;i<5;i++ ){ player.WorldPosition = c; player.Body.Velocity = Vector3.Zero; bot.WorldPosition = c + Vector3.Forward*70 + Vector3.Left*20; await Task.Delay(30);}
+return new { cam = cam.WorldPosition, camWater = vv.Volumes.Any( v => v.Liquid && IdTech3.ViewVolumes.Contains( v, cam.WorldPosition ) ), bot = bot.WorldPosition };

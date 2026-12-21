@@ -1,0 +1,9 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3ctf1.bsp.scene" ) ); await Task.Delay( 2500 );
+var scene = Game.ActiveScene; var vv = scene.GetAllComponents<IdTech3.ViewVolumes>().First(); var player = scene.GetAllComponents<PlayerController>().First();
+var p = new Vector3( 608, -992, 36 ); var fl = scene.Trace.Ray( p, p - Vector3.Up*90 ).WithoutTags("player","npc","trigger").Run().EndPosition;
+var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( fl + Vector3.Forward*130 ) ).GetComponent<IdTech3.Bot>();
+var spot = scene.GetAllComponents<IdTech3.ItemSpot>().First();
+var pin = fl;
+_ = Task.Run( async () => { for ( int i = 0; i < 900; i++ ) { await GameTask.MainThread(); player.WorldPosition = pin; player.Body.Velocity = Vector3.Zero; player.EyeAngles = new Angles( 5, 0, 0 ); bot.Health = 999; bot.WorldPosition = fl + Vector3.Forward * 130; spot.WorldPosition = fl + Vector3.Forward*100 + Vector3.Left*50 + Vector3.Up*15; await Task.Delay( 30 ); } } );
+await Task.Delay( 1000 );
+return new { cam = scene.Camera.GameObject.Id.ToString(), fogged = vv.Fogged, alive = bot.Alive, rend = bot.GameObject.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).Count( r => r.Enabled ) };

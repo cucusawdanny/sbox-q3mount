@@ -1,0 +1,16 @@
+var scene = Game.ActiveScene;
+if ( scene.GetAllComponents<IdTech3.BotMap>().FirstOrDefault() is null )
+{ scene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 2500 ); scene = Game.ActiveScene; }
+var player = scene.GetAllComponents<PlayerController>().First();
+foreach ( var b in scene.GetAllComponents<IdTech3.Bot>().ToArray() ) b.GameObject.Destroy();
+var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( player.WorldPosition + Vector3.Forward * 90 ) ).GetComponent<IdTech3.Bot>();
+bot.Roam = false; bot.Aggressive = false;
+var cls = "weapon_gauntlet"; // replaced by sed
+var w = IdTech3.Arsenal.All.First( x => x.Class == cls );
+typeof( IdTech3.Bot ).GetField( "_weapon", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance ).SetValue( bot, w );
+await Task.Delay( 600 );
+// the bot stands in front of the player, seen from the side-front
+bot.WorldRotation = Rotation.FromYaw( 215 );
+player.EyeAngles = Rotation.LookAt( bot.WorldPosition + Vector3.Up * 40 - player.EyePosition ).Angles();
+await Task.Delay( 300 );
+return cls;

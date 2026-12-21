@@ -1,0 +1,13 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm17.bsp.scene" ) ); await Task.Delay( 4000 );
+var scene = Game.ActiveScene; var r = new List<string>(); var pads = scene.GetAllComponents<IdTech3.JumpPad>().Where( p => p.UseTarget ).ToList();
+r.Add( $"pads {pads.Count}, gravity scene {scene.PhysicsWorld.Gravity.z} q3 {IdTech3.Q3Scale.Gravity}" );
+var pl = scene.GetAllComponents<PlayerController>().First();
+foreach ( var pad in pads.Take( 4 ) )
+{
+  var b = pad.GetComponent<Collider>().GetWorldBounds(); var c = b.Center;
+  pl.WorldPosition = new Vector3( c.x, c.y, b.Mins.z + 4 ); pl.Transform.ClearInterpolation(); pl.Body.Velocity = Vector3.Zero;
+  var v0 = pad.LaunchVelocity(); var peak = pl.WorldPosition; float best = -1e9f; Vector3 land = default; bool up = false;
+  for ( int i = 0; i < 160; i++ ) { await Task.Delay( 25 ); var p = pl.WorldPosition; if ( p.z > best ) { best = p.z; peak = p; } if ( i > 20 && pl.IsOnGround ) { land = p; break; } }
+  r.Add( $"pad c={c} target={pad.Target} v0={v0} -> apex {peak} (dx {(peak.x - pad.Target.x):0} dy {(peak.y - pad.Target.y):0} dz {(peak.z - pad.Target.z):0}) land {land}" );
+}
+return r;

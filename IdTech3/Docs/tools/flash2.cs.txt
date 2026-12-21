@@ -1,0 +1,11 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3000 );
+var scene = Game.ActiveScene; var player = scene.GetAllComponents<PlayerController>().First(); player.ThirdPerson = false;
+var sp = scene.GetAllComponents<SpawnPoint>().First().WorldPosition;
+var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( sp + Vector3.Forward * 150 ) ).GetComponent<IdTech3.Bot>();
+bot.Roam = false; bot.Aggressive = false; bot.Arm( "weapon_machinegun" ); await Task.Delay( 500 );
+player.WorldPosition = sp; player.EyeAngles = new Angles( 0, 0, 0 ); bot.WorldRotation = Rotation.FromYaw( 180 ); await Task.Delay( 300 );
+var weapon = IdTech3.Arsenal.All.First( w => w.Class == "weapon_machinegun" );
+IdTech3.Arsenal.Fire( scene, weapon, bot.GameObject, bot.WorldPosition + Vector3.Up * 40, Vector3.Backward, 1, "quake3/baseq3" );
+var fl = scene.GetAllObjects( true ).Where( o => o.Name == "muzzle flash" ).ToList();
+foreach ( var o in fl ) { foreach ( var c in o.Components.GetAll().ToList() ) if ( c.GetType().Name == "Q3Effect" ) c.Destroy(); }
+return new { flashes = fl.Count, pos = fl.FirstOrDefault()?.WorldPosition.ToString(), bot = bot.WorldPosition.ToString(), models = fl.Select( o => o.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).Select( m => m.Model?.Name ).FirstOrDefault() ) };

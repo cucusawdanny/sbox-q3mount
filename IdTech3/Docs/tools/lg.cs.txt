@@ -1,0 +1,10 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3500 );
+var scene = Game.ActiveScene; var sp = scene.GetAllComponents<SpawnPoint>().First().WorldPosition; var r = new List<string>();
+var go = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/items/baseq3_weapon_lightning.prefab" ), new Transform( sp + Vector3.Up * 60 ) );
+var w = go.GetComponent<IdTech3.Q3PlayerWeapon>();
+var buzz = (System.Collections.IDictionary)null; var fld = typeof( IdTech3.Arsenal ).GetField( "Buzz", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static ); var d = fld.GetValue( null ) as System.Collections.IDictionary;
+var seen = new HashSet<int>(); var sw = System.Diagnostics.Stopwatch.StartNew();
+while ( sw.Elapsed.TotalSeconds < 2 ) { w.FirePrimary( null ); await Task.Delay( 20 ); foreach ( var v in d.Values ) seen.Add( v.GetType().GetField( "Item1" ).GetValue( v ).GetHashCode() ); }
+r.Add( $"during 2 s of fire: distinct sound handles {seen.Count}, entries {d.Count}" );
+await Task.Delay( 600 ); r.Add( $"0.6 s after release: entries {d.Count}" );
+return r;

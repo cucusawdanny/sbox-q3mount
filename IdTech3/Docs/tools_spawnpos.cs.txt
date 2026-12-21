@@ -1,0 +1,8 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm6.bsp.scene" ) ); await Task.Delay( 4000 );
+var scene = Game.ActiveScene; var r = new List<string>(); var sps = scene.GetAllComponents<SpawnPoint>().Select( s => s.WorldPosition ).ToList();
+var items = IdTech3.Registry<IdTech3.ItemSpot>.All.Where( i => i.IsValid() ).Select( i => i.WorldPosition ).ToList();
+var at = items.OrderByDescending( p => sps.Min( s => (s - p).Length ) ).First() + Vector3.Up * 5;
+r.Add( $"spawn at {at}, nearest spawnpoint {sps.Min( s => (s - at).Length ):0}" );
+var go = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( at ) ); var bot = go.GetComponent<IdTech3.Bot>();
+for ( int i = 0; i < 30; i++ ) { await Task.Delay( 500 ); if ( i < 4 || i % 6 == 0 ) r.Add( $"t={(i + 1) * 0.5f}s pos {bot.WorldPosition} from-spawn {(bot.WorldPosition - at).Length:0} nearestSP {sps.Min( s => (s - bot.WorldPosition).Length ):0}" ); }
+return r;

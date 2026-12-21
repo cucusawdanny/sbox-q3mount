@@ -1,0 +1,4 @@
+var l = new List<string>();
+foreach ( var n in new[]{"q3_skill","q3_respawn","q3_infinite_ammo"} ) l.Add( $"{n} = '{ConsoleSystem.GetValue( n, "MISSING" )}'" );
+l.Add( "types: " + string.Join( ",", Game.TypeLibrary.GetTypes().Where( t => t.Name == "Q3Options" ).Select( t => t.Name ) ) );
+return l;

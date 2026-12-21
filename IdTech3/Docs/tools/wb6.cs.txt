@@ -1,0 +1,5 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm12.bsp.scene" ) );
+await Task.Delay( 2500 );
+GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( new Vector3(-490,-2800,-700) ) );
+await Task.Delay( 500 );
+return "ok";

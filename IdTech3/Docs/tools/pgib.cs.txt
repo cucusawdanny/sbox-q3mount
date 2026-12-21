@@ -1,0 +1,14 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3000 );
+var scene = Game.ActiveScene; var player = scene.GetAllComponents<PlayerController>().First(); var map = scene.GetAllComponents<IdTech3.BotMap>().First();
+var worn = player.GameObject.Components.GetOrCreate<IdTech3.Q3PlayerModel>(); worn.Wear( map.Game, "sarge" ); player.ThirdPerson = true;
+var fh = player.GameObject.Components.Create<IdTech3.Bot>( false ); fh.Roam = false; await Task.Delay( 600 );
+var r = new List<string>();
+var rend = worn.GameObject.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).First( x => x.GameObject.Name == "Model" );
+foreach ( var hp in new[] { -100f, -10f } )
+{
+  foreach ( var o in scene.GetAllObjects( true ).Where( o => o.Name == "gib" || o.Name == "q3 corpse" ).ToArray() ) o.Destroy(); await Task.Delay( 100 );
+  foreach ( var c in player.GameObject.Components.GetAll( FindMode.EverythingInSelf ) ) { var hpp = Game.TypeLibrary.GetType( c.GetType() )?.GetProperty( "Health" ); if ( hpp is not null && c is not IdTech3.Bot ) hpp.SetValue( c, hp ); } var ev = new Component.IDamageable.DyingEvent { Victim = player.GameObject, DamageInfo = new DamageInfo( 500, null, null ), Instigator = null };
+  scene.RunEvent<Component.IDamageable.IEvents>( x => x.OnDying( ev ) ); await Task.Delay( 150 );
+  r.Add( $"health {hp}: gibs {scene.GetAllObjects( true ).Count( o => o.Name == "gib" )} corpse {scene.GetAllObjects( true ).Any( o => o.Name == "q3 corpse" )} liveBodyRendered {rend.Enabled && rend.GameObject.Enabled}" );
+}
+return r;

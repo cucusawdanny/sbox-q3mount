@@ -1,0 +1,4 @@
+var scene = Game.ActiveScene; var vv = scene.GetAllComponents<IdTech3.ViewVolumes>().First();
+var c = scene.Camera; var p = c.WorldPosition;
+var res = new List<string>{ $"enabled {vv.Enabled} go {vv.GameObject.Name} cam {c.GameObject.Name} {p} fov {c.FieldOfView}", $"inliquid {vv.Volumes.Any( v => v.Liquid && IdTech3.ViewVolumes.Contains( v, p ) )} underwater {vv.Underwater}", $"viewfog {vv.GameObject.Children.Count( x => x.Name == "view fog" )}" };
+return res;

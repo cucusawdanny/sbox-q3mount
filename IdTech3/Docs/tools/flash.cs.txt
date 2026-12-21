@@ -1,0 +1,12 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3000 );
+var scene = Game.ActiveScene; var player = scene.GetAllComponents<PlayerController>().First();
+var sp = scene.GetAllComponents<SpawnPoint>().First().WorldPosition;
+var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( sp + Vector3.Forward * 120 ) ).GetComponent<IdTech3.Bot>();
+bot.Roam = false; bot.Aggressive = false; bot.Arm( "weapon_rocketlauncher" ); await Task.Delay( 300 );
+player.WorldPosition = sp; player.EyeAngles = new Angles( 0, 0, 0 );
+var weapon = IdTech3.Arsenal.All.First( w => w.Class == "weapon_rocketlauncher" );
+var t = Task.Run( async () => { for ( int i = 0; i < 400; i++ ) { await GameTask.MainThread(); player.WorldPosition = sp; player.Body.Velocity = Vector3.Zero; player.EyeAngles = new Angles( 0, 0, 0 ); await Task.Delay( 10 ); } } );
+await Task.Delay( 300 );
+int count = 0;
+for ( int i = 0; i < 3; i++ ) { IdTech3.Arsenal.Fire( scene, weapon, bot.GameObject, bot.WorldPosition + Vector3.Up * 60, Vector3.Backward, 1, "quake3/baseq3" ); count += scene.GetAllObjects( true ).Count( o => o.Name == "muzzle flash" ); await Task.Delay( 15 ); }
+return new { flashesSeen = count, cam = scene.Camera.GameObject.Id.ToString() };

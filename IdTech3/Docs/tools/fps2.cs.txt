@@ -1,0 +1,4 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 4000 );
+var w = System.Diagnostics.Stopwatch.StartNew(); for ( int i = 0; i < 30; i++ ) await Task.Delay( 16 );
+var s = Game.ActiveScene;
+return new { ms30 = w.ElapsedMilliseconds, delta = Time.Delta, objects = s.GetAllObjects( true ).Count(), lights = s.GetAllComponents<Light>().Count(), effects = s.GetAllComponents<IdTech3.Q3Effect>().Count(), bots = s.GetAllComponents<IdTech3.Bot>().Count(), renderers = s.GetAllComponents<ModelRenderer>().Count() };

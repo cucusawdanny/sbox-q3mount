@@ -1,0 +1,19 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm12.bsp.scene" ) );
+await Task.Delay( 2500 );
+var scene = Game.ActiveScene;
+var vv = scene.GetAllComponents<IdTech3.ViewVolumes>().First();
+var water = scene.GetAllComponents<IdTech3.Liquid>().First( l => l.Type == IdTech3.LiquidType.Water );
+var b = water.GetComponent<Collider>().LocalBounds;
+Vector3? inside = null;
+for ( float x = b.Mins.x; x < b.Maxs.x && inside is null; x += 32 ) for ( float y = b.Mins.y; y < b.Maxs.y && inside is null; y += 32 ) for ( float z = b.Maxs.z - 8; z > b.Mins.z && inside is null; z -= 16 )
+{ var p = water.WorldTransform.PointToWorld( new Vector3( x, y, z ) ); if ( vv.Volumes.Any( v => v.Liquid && IdTech3.ViewVolumes.Contains( v, p ) ) ) inside = p; }
+var at = inside.Value - Vector3.Up * 60;
+var player = scene.GetAllComponents<PlayerController>().First();
+var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( at + Vector3.Forward * 90 ) );
+player.WorldPosition = at - Vector3.Forward * 60; player.EyeAngles = new Angles( 0, 0, 0 );
+await Task.Delay( 300 );
+var g = new GameObject( true, "dbgcam" ); var cam = g.AddComponent<CameraComponent>(); cam.Priority = 1000; cam.FieldOfView = 70;
+cam.WorldPosition = at + Vector3.Forward * 90 + Vector3.Left * 90 + Vector3.Up * 40;
+cam.WorldRotation = Rotation.LookAt( (at + Vector3.Forward * 90 + Vector3.Up*30) - cam.WorldPosition );
+await Task.Delay( 400 );
+return new { cam = g.Id.ToString(), camUnder = vv.Volumes.Any( v => v.Liquid && IdTech3.ViewVolumes.Contains( v, cam.WorldPosition ) ), at };

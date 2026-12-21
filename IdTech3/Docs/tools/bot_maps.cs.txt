@@ -1,0 +1,30 @@
+// every map: load it, run two bots for a few seconds, report the ones that fail
+var bad = new List<string>();
+var sarge = PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" );
+var maps = new[] { "q3dm0","q3dm1","q3dm2","q3dm3","q3dm4","q3dm5","q3dm6","q3dm7","q3dm8","q3dm9","q3dm10","q3dm11","q3dm12","q3dm13","q3dm14","q3dm15","q3dm16","q3dm17","q3dm18","q3dm19","q3tourney1","q3tourney2","q3tourney3","q3tourney4","q3tourney5","q3tourney6","q3ctf1","q3ctf2","q3ctf3","q3ctf4" };
+var tested = 0;
+foreach ( var map in maps )
+{
+	cancellationToken.ThrowIfCancellationRequested();
+	try
+	{
+		var file = await ResourceLibrary.LoadAsync<SceneFile>( $"mount://quake3/baseq3/maps/{map}.bsp.scene" );
+		if ( file is null ) { bad.Add( $"{map}: no scene" ); continue; }
+		Game.ActiveScene.Load( file );
+		await Task.Delay( 1500 );
+		var scene = Game.ActiveScene;
+		foreach ( var p in scene.GetAllComponents<PlayerController>().ToArray() ) p.GameObject.Enabled = false;
+		var spawn = scene.GetAllComponents<SpawnPoint>().FirstOrDefault();
+		if ( spawn is null ) { bad.Add( $"{map}: no spawn" ); continue; }
+		var bot = GameObject.Clone( sarge, new Transform( spawn.WorldPosition ) );
+		var last = bot.WorldPosition; float moved = 0, lowest = last.z;
+		for ( var i = 0; i < 24; i++ ) { await Task.Delay( 250 ); var p = bot.WorldPosition; moved += (p - last).Length; last = p; lowest = MathF.Min( lowest, p.z ); }
+		tested++;
+		var items = scene.GetAllComponents<IdTech3.ItemSpot>().Count();
+		// a taken item is hidden on purpose
+		var shown = scene.GetAllComponents<IdTech3.ItemSpot>().Count( s => !s.Available || s.Components.GetAll<IdTech3.ItemBob>( FindMode.EverythingInSelfAndDescendants ).Any() );
+		if ( moved < 400 || shown < items ) bad.Add( $"{map}: moved {moved:0}, items shown {shown}/{items}, lowest {lowest:0}" );
+	}
+	catch ( Exception ex ) { bad.Add( $"{map}: {ex.GetType().Name} {ex.Message}" ); }
+}
+return new { tested, bad };

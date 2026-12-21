@@ -1,0 +1,6 @@
+var scene = Game.ActiveScene; var player = scene.GetAllComponents<PlayerController>().First();
+var m = player.GetComponent<IdTech3.Q3PlayerModel>();
+var body = m.GameObject.Children.FirstOrDefault( c => c.Name == "q3 body" );
+var res = new List<string>{ $"cam {scene.Camera.GameObject.Name} {scene.Camera.WorldPosition} eye {player.EyePosition} tp {player.ThirdPerson}" };
+foreach ( var r in body.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) ) res.Add( $"{r.GameObject.Name} en={r.Enabled} goEn={r.GameObject.Enabled} model={r.Model?.Name} pos={r.WorldPosition}" );
+return res;

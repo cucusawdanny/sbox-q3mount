@@ -1,0 +1,10 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm15.bsp.scene" ) ); await Task.Delay( 4000 );
+var scene = Game.ActiveScene; var r = new List<string>(); var cr = scene.GetAllComponents<IdTech3.Crusher>().Where( c => c.Kill ).ToList(); r.Add( $"killers {cr.Count}, hurt {scene.GetAllComponents<IdTech3.Q3Hurt>().Count()}" );
+var pl = scene.GetAllComponents<PlayerController>().First(); var hp = scene.GetAllComponents<Player>().First();
+var blade = cr[0]; var b = blade.GetComponent<Collider>().GetWorldBounds(); r.Add( $"blade {b.Mins}..{b.Maxs}" );
+var go = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( new Vector3( b.Center.x + 300, b.Center.y, b.Mins.z ) ) ); var bot = go.GetComponent<IdTech3.Bot>();
+IdTech3.Bot.Falls = false; bot.WorldPosition = new Vector3( b.Center.x, b.Center.y, b.Mins.z + 4 ); bot.Roam = false;
+for ( int i = 0; i < 80; i++ ) { await Task.Delay( 100 ); if ( !bot.Alive ) { r.Add( $"bot crushed after {i * 0.1f}s health {bot.Health}" ); break; } }
+if ( bot.Alive ) r.Add( "bot alive" );
+pl.WorldPosition = new Vector3( b.Center.x, b.Center.y, b.Mins.z + 4 ); for ( int i = 0; i < 80; i++ ) { await Task.Delay( 100 ); if ( hp.Health <= 0 ) { r.Add( $"player dead after {i * 0.1f}s health {hp.Health}" ); break; } }
+if ( hp.Health > 0 ) r.Add( $"player alive health {hp.Health}" ); IdTech3.Bot.Falls = true; return r;

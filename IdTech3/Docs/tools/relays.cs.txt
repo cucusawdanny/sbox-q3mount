@@ -1,0 +1,19 @@
+var r = new List<string>();
+foreach ( var m in new[] { "q3dm7", "q3dm12", "q3tourney2" } )
+{
+  Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( $"mount://quake3/baseq3/maps/{m}.bsp.scene" ) ); await Task.Delay( 2500 );
+  var s = Game.ActiveScene; foreach ( var p in s.GetAllComponents<PlayerController>().ToArray() ) p.GameObject.Enabled = false;
+  var sp = s.GetAllComponents<SpawnPoint>().First().WorldPosition;
+  var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( sp ) ).GetComponent<IdTech3.Bot>(); bot.Roam = false; bot.Aggressive = false; bot.Health = 100000;
+  await Task.Delay( 500 );
+  foreach ( var rl in s.GetAllComponents<IdTech3.TriggerRelay>().ToList() )
+  {
+    var movers = s.GetAllComponents<IdTech3.Mover>().ToList(); var before = movers.Select( x => x.WorldPosition ).ToList();
+    var c = rl.GetComponent<Collider>(); if ( c is null ) continue; var b = c.GetWorldBounds();
+    bot.WorldPosition = new Vector3( b.Center.x, b.Center.y, b.Mins.z + 4 ); await Task.Delay( 1500 );
+    var moved = movers.Where( ( x, i ) => (x.WorldPosition - before[i]).Length > 1 ).Select( x => x.GameObject.Name ).ToList();
+    r.Add( $"{m} relay→{rl.Target}: movers moved {moved.Count} {string.Join( ",", moved.Distinct() )}" );
+    bot.WorldPosition = sp; await Task.Delay( 3000 );
+  }
+}
+return r;

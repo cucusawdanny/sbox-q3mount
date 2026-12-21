@@ -1,0 +1,5 @@
+var scene = Game.ActiveScene; var bot = scene.GetAllComponents<IdTech3.Bot>().First(); var vv = scene.GetAllComponents<IdTech3.ViewVolumes>().First();
+var cam = scene.Camera.WorldPosition; var l = new List<string>{ $"cam {cam} bot {bot.WorldPosition}" };
+var r = bot.GameObject.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).First();
+foreach ( var v in vv.Volumes.Where( x => !x.Liquid ) ) { l.Add( $"rendPos {r.WorldPosition} through {IdTech3.ViewVolumes.Through( v, cam, r.WorldPosition )} inside {IdTech3.ViewVolumes.Contains( v, r.WorldPosition )} tint {r.Tint}" ); foreach ( var z in new[]{0,20,40,60,100,200} ) l.Add( $"z{z} {IdTech3.ViewVolumes.Contains( v, new Vector3(738,-992,z) )}" ); }
+return l;

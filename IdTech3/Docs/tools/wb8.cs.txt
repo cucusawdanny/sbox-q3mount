@@ -1,0 +1,5 @@
+var scene = Game.ActiveScene; var vv = scene.GetAllComponents<IdTech3.ViewVolumes>().First();
+var v = vv.Volumes.First( x => !x.Liquid ); var l = new List<string>();
+for ( float x = -3000; x < 3000; x += 32 ) for ( float y = -3000; y < 3000; y += 32 ) for ( float z = -1000; z < 800; z += 32 )
+{ var p = new Vector3( x, y, z ); if ( !IdTech3.ViewVolumes.Contains( v, p ) ) continue; var tr = scene.Trace.Ray( p, p - Vector3.Up * 90 ).WithoutTags("player","npc","trigger").Run(); if ( tr.Hit && !tr.StartedSolid ) { l.Add( $"{p} floor {tr.EndPosition}" ); break; } }
+return new { n = l.Count, first = l.Take( 5 ), last = l.TakeLast( 3 ) };

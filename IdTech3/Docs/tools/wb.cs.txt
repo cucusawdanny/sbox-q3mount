@@ -1,0 +1,4 @@
+var scene = Game.ActiveScene;
+var bots = scene.GetAllComponents<IdTech3.Bot>().ToList();
+var player = scene.GetAllComponents<PlayerController>().FirstOrDefault();
+return new { map = scene.Name, bots = bots.Count, pos = bots.Take(3).Select(b=>b.WorldPosition.ToString()).ToList(), player = player?.WorldPosition.ToString() };

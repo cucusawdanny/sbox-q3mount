@@ -1,0 +1,2 @@
+var pc = Game.ActiveScene.GetAllComponents<PlayerController>().First();
+return Game.TypeLibrary.GetType( typeof( PlayerController ) ).Properties.Where( p => p.PropertyType == typeof( float ) || p.PropertyType == typeof( bool ) ).Select( p => $"{p.Name}={p.GetValue( pc )}" ).ToList();

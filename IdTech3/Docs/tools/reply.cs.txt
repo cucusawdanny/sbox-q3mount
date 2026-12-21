@@ -1,0 +1,8 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3000 );
+var scene = Game.ActiveScene; var sp = scene.GetAllComponents<SpawnPoint>().ToArray(); var r = new List<string>();
+foreach ( var n in new[]{"sarge","xaero"} ) GameObject.Clone( PrefabFile.Load( $"mount://quake3/entities/npcs/baseq3_{n}.prefab" ), new Transform( sp[r.Count].WorldPosition ) );
+await Task.Delay( 800 );
+var b = IdTech3.Registry<IdTech3.Bot>.All.First();
+foreach ( var msg in new[]{ "I am scared of you", "do you agree?", "that hurt", "advice please", "xyzzy plugh", "what a nice day for a duel" } ) r.Add( $"'{msg}' -> {b.ReplyTo( msg, "Danny" ) ?? "(no answer)"}" );
+r.Add( "heard: " + IdTech3.Bot.Heard( "Sarge, are you afraid of me?", "Danny" ) );
+return r;

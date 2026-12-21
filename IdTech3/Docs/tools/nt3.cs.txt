@@ -1,0 +1,4 @@
+var scene = Game.ActiveScene; var player = scene.GetAllComponents<PlayerController>().First(); var r = new List<string>();
+try { Sandbox.ConsoleSystem.Run( "notarget" ); r.Add( "ran" ); } catch ( Exception e ) { r.Add( "ex " + e.Message ); }
+await Task.Delay( 500 ); r.Add( $"tag {player.GameObject.Tags.Has( "notarget" )}" );
+return r;

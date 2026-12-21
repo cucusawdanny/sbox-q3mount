@@ -1,0 +1,1 @@
+return new { opts = Game.TypeLibrary.GetTypes().Where( t => t.Name.Contains( "Q3Opt" ) || t.Name == "Q3Settings" ).Select( t => t.FullName ).ToList(), v = ConsoleSystem.GetValue( "q3_skill", "MISSING" ), props = typeof( IdTech3.Q3Options ).GetProperties().Length };

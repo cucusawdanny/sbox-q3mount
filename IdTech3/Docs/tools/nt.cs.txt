@@ -1,0 +1,6 @@
+var pc = Game.ActiveScene.GetAllComponents<PlayerController>().First();
+var r = new List<string>();
+foreach ( var c in pc.GameObject.Components.GetAll( FindMode.EverythingInSelf ) ) { var t = Game.TypeLibrary.GetType( c.GetType() ); var hits = t.Properties.Where( p => p.Name.ToLower().Contains( "target" ) || p.Name.ToLower().Contains( "god" ) || p.Name.ToLower().Contains( "noclip" ) ).Select( p => p.Name ).ToList(); if ( hits.Count > 0 ) r.Add( $"{c.GetType().FullName}: {string.Join( ",", hits )}" ); }
+r.Add( "tags: " + string.Join( ",", pc.GameObject.Tags.TryGetAll() ) );
+r.Add( "convars: " + string.Join( ",", Game.TypeLibrary.GetMethodsWithAttribute<ConCmdAttribute>().Select( m => m.Attribute.Name ).Where( n => n.ToLower().Contains( "target" ) || n.ToLower().Contains( "god" ) ) ) );
+return r;

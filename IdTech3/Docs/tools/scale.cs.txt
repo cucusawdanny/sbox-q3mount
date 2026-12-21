@@ -1,0 +1,14 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 4000 );
+var s = Game.ActiveScene; var r = new List<string>(); var pc = s.GetAllComponents<PlayerController>().First();
+r.Add( $"sbox player: BodyHeight {pc.BodyHeight} BodyRadius {pc.BodyRadius} DuckedHeight {pc.DuckedHeight} eye height {(pc.EyePosition - pc.WorldPosition).z:0.0} walk {pc.WalkSpeed} run {pc.RunSpeed}" );
+var sp = s.GetAllComponents<SpawnPoint>().First().WorldPosition;
+var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( sp ) ).GetComponent<IdTech3.Bot>(); await Task.Delay( 500 );
+foreach ( var c in bot.GameObject.Components.GetAll<Collider>( FindMode.EverythingInSelfAndDescendants ) ) r.Add( $"bot collider {c.GetType().Name} bounds {c.GetWorldBounds().Size} (feet z {c.GetWorldBounds().Mins.z - bot.WorldPosition.z:0})" );
+foreach ( var m in bot.GameObject.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).Where( m => m.Model is not null ).Take( 4 ) ) r.Add( $"bot renderer {m.GameObject.Name} bounds size {m.Bounds.Size} mins.z {m.Bounds.Mins.z - bot.WorldPosition.z:0}" );
+r.Add( $"OriginHeight {IdTech3.Bot.OriginHeight}" );
+var pm = pc.GameObject.Components.GetOrCreate<IdTech3.Q3PlayerModel>(); var map = s.GetAllComponents<IdTech3.BotMap>().First(); pm.Wear( map.Game, "sarge" ); await Task.Delay( 800 );
+foreach ( var m in pc.GameObject.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).Where( m => m.GameObject.Name == "Model" ) ) r.Add( $"worn body size {m.Bounds.Size} feet offset {m.Bounds.Mins.z - pc.WorldPosition.z:0} top {m.Bounds.Maxs.z - pc.WorldPosition.z:0}" );
+// map features: widest doorway etc: spawn-to-ceiling and an item bob size
+r.Add( $"ceiling over spawn: {s.Trace.Ray( sp + Vector3.Up * 10, sp + Vector3.Up * 2000 ).Run().Distance:0}" );
+foreach ( var i in s.GetAllComponents<IdTech3.ItemSpot>().Where( i => i.ClassName is "item_health_large" or "weapon_rocketlauncher" or "item_armor_body" ).Take( 3 ) ) { var rr = i.GameObject.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).FirstOrDefault(); r.Add( $"{i.ClassName} size {rr?.Bounds.Size}" ); }
+return r;

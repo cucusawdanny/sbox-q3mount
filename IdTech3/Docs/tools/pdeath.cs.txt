@@ -1,0 +1,11 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3000 );
+var scene = Game.ActiveScene; var player = scene.GetAllComponents<PlayerController>().First(); var map = scene.GetAllComponents<IdTech3.BotMap>().First();
+var worn = player.GameObject.Components.GetOrCreate<IdTech3.Q3PlayerModel>(); var ok = worn.Wear( map.Game, "sarge" ); player.ThirdPerson = true;
+var sp = scene.GetAllComponents<SpawnPoint>().First().WorldPosition; player.WorldPosition = sp; await Task.Delay( 600 );
+var ev = new Component.IDamageable.DyingEvent { Victim = player.GameObject, DamageInfo = new DamageInfo( 500, null, null ), Instigator = null };
+scene.RunEvent<Component.IDamageable.IEvents>( x => x.OnDying( ev ) );
+await Task.Delay( 100 );
+var corpse = scene.GetAllObjects( true ).FirstOrDefault( o => o.Name == "q3 corpse" );
+var r = new List<string>{ $"worn {ok} ragdollSuppressed {!ev.CreateRagdoll} corpse {corpse is not null} gibs {scene.GetAllObjects( true ).Count( o => o.Name == "gib" )}" };
+if ( corpse is not null ) { var rend = corpse.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).First(); for ( int i = 0; i < 4; i++ ) { await Task.Delay( 400 ); r.Add( System.IO.Path.GetFileNameWithoutExtension( rend.Model?.ResourcePath ?? "" ) ); } }
+return r;

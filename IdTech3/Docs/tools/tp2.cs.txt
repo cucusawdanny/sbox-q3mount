@@ -1,0 +1,5 @@
+var scene = Game.ActiveScene; var player = scene.GetAllComponents<PlayerController>().First();
+var cur = (BaseCombatWeapon)player.GetComponent<BaseInventoryComponent>().ActiveItem;
+var w = cur.WorldModel; if ( w is null ) return "no world model";
+var r = w.GetComponent<SkinnedModelRenderer>();
+return new { pos = w.WorldPosition, scale = w.WorldScale, parent = w.Parent?.Name, enabled = w.Enabled, rEn = r?.Enabled, model = r?.Model?.Name, bounds = r?.Model?.Bounds, player = player.WorldPosition, kids = string.Join( ",", w.Children.Select( c => c.Name + ":" + c.Enabled ) ), tint = r?.Tint };

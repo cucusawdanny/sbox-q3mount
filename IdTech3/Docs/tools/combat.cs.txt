@@ -1,0 +1,55 @@
+// Segments 2 and 3: items are picked up and come back; every weapon hurts.
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) );
+await Task.Delay( 2000 );
+var scene = Game.ActiveScene;
+foreach ( var p in scene.GetAllComponents<PlayerController>().ToArray() ) p.GameObject.Enabled = false;
+var spawn = scene.GetAllComponents<SpawnPoint>().First().WorldPosition;
+IdTech3.Bot Make( string name, Vector3 at )
+{
+	var b = GameObject.Clone( PrefabFile.Load( $"mount://quake3/entities/npcs/baseq3_{name}.prefab" ), new Transform( at ) ).GetComponent<IdTech3.Bot>();
+	b.Roam = false; b.Aggressive = false;
+	return b;
+}
+var results = new List<string>();
+var a = Make( "sarge", spawn );
+await Task.Delay( 500 );
+
+// items: walk to one of each kind and see what changes
+var spots = scene.GetAllComponents<IdTech3.ItemSpot>().ToArray();
+scene.TimeScale = 2;
+foreach ( var kind in spots.GroupBy( s => s.ClassName ) )
+{
+	var spot = kind.First();
+	a.Health = 60; a.Armor = 0;
+	var had = a.Has( kind.Key );
+	if ( a.GoTo( spot.WorldPosition ) is null ) { results.Add( $"{kind.Key}: no route FAIL" ); continue; }
+	var until = Time.Now + 60;
+	while ( a.Travelling && Time.Now < until ) await Task.Delay( 16 );
+	await Task.Delay( 100 );
+	var ok = !spot.Available || (kind.Key.StartsWith( "item_health" ) && a.Health >= 100) ;
+	results.Add( $"{kind.Key}: taken {!spot.Available} hp {a.Health:0} armor {a.Armor:0} has {a.Has( kind.Key )} {(ok ? "OK" : "FAIL")}" );
+}
+scene.TimeScale = 1;
+await Task.Delay( 1000 );
+
+// weapons: two bots face to face, one weapon at a time
+var b = Make( "anarki", a.WorldPosition );
+a.GameObject.Destroy();
+a = Make( "sarge", spawn ); b.WorldPosition = spawn + new Vector3( 160, 0, 0 );
+await Task.Delay( 500 );
+var around = Enumerable.Range( 0, 16 ).Select( i => spawn + Rotation.FromYaw( i * 22.5f ).Forward * 160 )
+	.First( p => !scene.Trace.Ray( spawn + Vector3.Up * 50, p + Vector3.Up * 50 ).WithoutTags( "npc", "trigger" ).Run().Hit );
+foreach ( var weapon in IdTech3.Arsenal.All )
+{
+	a.GameObject.Destroy();
+	a = Make( "sarge", spawn );
+	b.GameObject.Destroy();
+	b = Make( "anarki", weapon.Range == 48 ? spawn + (around - spawn).Normal * 40 : around );
+	await Task.Delay( 300 );
+	a.Arm( weapon.Class );
+	a.Aggressive = true;
+	var lowest = b.Health;
+	for ( var i = 0; i < 40; i++ ) { await Task.Delay( 100 ); if ( !b.Alive ) { lowest = 0; break; } lowest = MathF.Min( lowest, b.Health ); }
+	results.Add( $"{weapon.Name}: target hp {lowest:0} in hand {a.WeaponName} {(lowest < 125 && a.WeaponName == weapon.Name ? "OK" : "FAIL")}" );
+}
+return results;

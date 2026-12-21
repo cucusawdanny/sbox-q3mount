@@ -1,0 +1,9 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 4000 );
+var s = Game.ActiveScene; var pc = s.GetAllComponents<PlayerController>().First(); var map = s.GetAllComponents<IdTech3.BotMap>().First();
+string Show( string l ) => $"{l}: body {pc.BodyHeight} radius {pc.BodyRadius} ducked {pc.DuckedHeight} eye {(pc.EyePosition - pc.WorldPosition).z:0.0} run {pc.RunSpeed} walk {pc.WalkSpeed} duck {pc.DuckedSpeed} jump {pc.JumpSpeed}";
+var r = new List<string>{ Show( "before" ) };
+var pm = pc.GameObject.Components.GetOrCreate<IdTech3.Q3PlayerModel>(); pm.Wear( map.Game, "sarge" ); await Task.Delay( 1500 );
+r.Add( Show( "worn" ) ); var ren = pm.GameObject.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).First( m => m.GameObject.Name == "Model" );
+r.Add( $"worn body top {ren.Bounds.Maxs.z - pc.WorldPosition.z:0}, collider/body height {pc.CurrentHeight}" );
+pm.Remove(); await Task.Delay( 800 ); r.Add( Show( "removed" ) );
+return r;

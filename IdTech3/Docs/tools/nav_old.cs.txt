@@ -1,0 +1,62 @@
+// Segment 1: one map per run (tools/reach.sh <map>). A bot walks to item after item;
+// each leg must arrive, without passing through a wall on a walking step.
+var map = "q3dm1"; // edit, or run tools/reach.sh <map>
+var useNavMesh = false; // true: ignore the .aas, as on a custom map without one
+var file = await ResourceLibrary.LoadAsync<SceneFile>( $"mount://quake3/baseq3/maps/{map}.bsp.scene" );
+Game.ActiveScene.Load( file );
+await Task.Delay( 1500 );
+var scene = Game.ActiveScene;
+if ( scene.GetAllComponents<ModelCollider>().Any( c => c.Model is null || c.Model.IsError ) ) return new { map, error = "stale models: restart the editor (tools/editor.sh restart)" };
+foreach ( var p in scene.GetAllComponents<PlayerController>().ToArray() ) p.GameObject.Enabled = false;
+var botMap = scene.GetAllComponents<IdTech3.BotMap>().First();
+botMap.ForceNavMesh = useNavMesh;
+var meshWait = 0;
+while ( botMap.Router() is null && meshWait++ < 600 ) await Task.Delay( 100 );
+var bot = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ),
+	new Transform( scene.GetAllComponents<SpawnPoint>().First().WorldPosition ) ).GetComponent<IdTech3.Bot>();
+bot.Roam = false; bot.Aggressive = false;
+await Task.Delay( 500 );
+var items = scene.GetAllComponents<IdTech3.ItemSpot>().ToArray();
+var noRoute = new List<string>(); var late = new List<string>(); var clips = new List<string>();
+var stranded = 0; var arrived = 0; var legs = 0; var airborne = 0;
+scene.TimeScale = 6;
+var started = System.Diagnostics.Stopwatch.StartNew();
+foreach ( var item in items )
+{
+	cancellationToken.ThrowIfCancellationRequested();
+	if ( started.Elapsed.TotalSeconds > 240 ) break;
+	var label = $"{item.ClassName} {item.WorldPosition}";
+	// suspended items (over a void or high above a floor) are grabbed mid-flight, not walked to
+	if ( !scene.Trace.Ray( item.WorldPosition + Vector3.Up * 8, item.WorldPosition + Vector3.Down * 48 ).Run().Hit ) { airborne++; continue; }
+	legs++;
+	var planned = bot.GoTo( item.WorldPosition );
+	if ( planned is null )
+	{
+		// stranded somewhere, or unreachable? try once more from a spawn point
+		bot.WorldPosition = scene.GetAllComponents<SpawnPoint>().First().WorldPosition;
+		await Task.Delay( 100 );
+		planned = bot.GoTo( item.WorldPosition );
+		if ( planned is not null ) stranded++;
+	}
+	if ( planned is not { } seconds ) { noRoute.Add( label ); continue; }
+	var deadline = Time.Now + seconds * 1.5f + 3;
+	var last = bot.WorldPosition;
+	while ( bot.Travelling && Time.Now < deadline )
+	{
+		await Task.Delay( 16 );
+		var now = bot.WorldPosition;
+		var move = now - last;
+		if ( move.Length is > 4 and < 120 && MathF.Abs( move.z ) < 8 && clips.Count < 8 )
+		{
+			var tr = scene.Trace.Ray( last + Vector3.Up * 40, now + Vector3.Up * 40 ).IgnoreGameObjectHierarchy( bot.GameObject ).WithoutTags( "npc", "trigger" ).Run();
+			if ( tr.Hit && !tr.StartedSolid ) clips.Add( $"{tr.GameObject?.Name} at {tr.HitPosition}" );
+		}
+		last = now;
+	}
+	var off = (bot.WorldPosition - item.WorldPosition).WithZ( 0 ).Length;
+	// the right spot on the wrong floor does not count
+	if ( MathF.Abs( bot.WorldPosition.z - item.WorldPosition.z ) > 64 ) off = 9999;
+	if ( !bot.Travelling && off < 48 ) arrived++; else late.Add( $"{label} off {off:0}" );
+}
+scene.TimeScale = 1;
+return new { map, items = items.Length, airborne, legs, arrived, stranded, noRoute, late, clips };

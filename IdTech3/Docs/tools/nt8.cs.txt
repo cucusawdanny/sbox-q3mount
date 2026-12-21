@@ -1,0 +1,6 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3500 );
+var p = Game.ActiveScene.GetAllComponents<PlayerController>().First(); var r = new List<string>();
+Sandbox.ConsoleSystem.SetValue( "npc_notarget", "1" ); await Task.Delay( 1200 );
+r.Add( $"raw {Sandbox.ConsoleSystem.GetValue( "npc_notarget", "?" )} unseen {IdTech3.Q3Settings.Unseen( p.GameObject )} hasPC {p.GameObject.Components.Get<PlayerController>() is not null}" );
+Sandbox.ConsoleSystem.SetValue( "npc_notarget", "0" );
+return r;

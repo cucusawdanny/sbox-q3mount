@@ -1,0 +1,10 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 3500 );
+var scene = Game.ActiveScene; var player = scene.GetAllComponents<PlayerController>().First(); var sp = scene.GetAllComponents<SpawnPoint>().First().WorldPosition;
+var B = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance; var f = typeof( IdTech3.Bot ).GetField( "_enemy", B );
+var bot0 = GameObject.Clone( PrefabFile.Load( "mount://quake3/entities/npcs/baseq3_sarge.prefab" ), new Transform( sp + Vector3.Forward * 200 ) ); var bot = bot0.GetComponent<IdTech3.Bot>(); if ( bot is null ) return "no bot component: " + string.Join( ",", bot0.Components.GetAll().Select( c => c.GetType().Name ) ); bot.Roam = false;
+var r = new List<string>();
+player.WorldPosition = sp; await Task.Delay( 2500 ); r.Add( $"without notarget: bot enemy is player {f.GetValue( bot ) is PlayerController}" );
+Sandbox.ConsoleSystem.Run( "notarget" ); await Task.Delay( 2500 );
+r.Add( $"after notarget: tag {player.GameObject.Tags.Has( "notarget" )} bot enemy is player {f.GetValue( bot ) is PlayerController}" );
+Sandbox.ConsoleSystem.Run( "notarget" ); await Task.Delay( 2500 ); r.Add( $"notarget off: tag {player.GameObject.Tags.Has( "notarget" )} enemy again {f.GetValue( bot ) is PlayerController}" );
+return r;

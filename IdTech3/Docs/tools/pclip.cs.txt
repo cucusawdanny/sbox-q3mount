@@ -1,0 +1,9 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm7.bsp.scene" ) ); await Task.Delay( 4000 );
+var s = Game.ActiveScene; var at = new Vector3( 2188, -203, 111 ); var r = new List<string>();
+foreach ( var o in s.GetAllObjects( true ).Where( o => o.Name.Contains( "clip" ) ).Take( 0 ) ) { }
+foreach ( var d in new[] { Vector3.Forward, Vector3.Backward, Vector3.Left, Vector3.Right } )
+{ var t = s.Trace.Ray( at + Vector3.Up * 40, at + Vector3.Up * 40 + d * 100 ).Run(); r.Add( $"dir {d}: hit {t.Hit} {t.GameObject?.Name} tags {(t.GameObject is null ? "" : string.Join( ",", t.GameObject.Tags.TryGetAll() ))} dist {t.Distance:0}" ); }
+var all = s.GetAllObjects( true ).Where( o => o.Tags.Has( "playerclip" ) ).ToList(); r.Add( $"playerclip objects {all.Count}; tags of one: {(all.Count > 0 ? string.Join( ",", all[0].Tags.TryGetAll() ) : "")}" );
+var near = s.FindInPhysics( new BBox( at - 64, at + 64 ) ).Select( o => $"{o.Name}[{string.Join( ",", o.Tags.TryGetAll() )}]" ).Distinct().ToList(); r.Add( "near: " + string.Join( "; ", near ) );
+var pads = s.GetAllComponents<IdTech3.JumpPad>().Select( p => (p.WorldPosition - at).Length ).OrderBy( x => x ).Take( 2 ).ToList(); r.Add( $"nearest jump pads {string.Join( ",", pads.Select( p => p.ToString( "0" ) ) )}" );
+return r;

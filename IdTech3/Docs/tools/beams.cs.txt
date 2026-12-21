@@ -1,0 +1,15 @@
+Game.ActiveScene.Load( await ResourceLibrary.LoadAsync<SceneFile>( "mount://quake3/baseq3/maps/q3dm1.bsp.scene" ) ); await Task.Delay( 2500 );
+var scene = Game.ActiveScene; var player = scene.GetAllComponents<PlayerController>().First(); var inv = player.GetComponent<BaseInventoryComponent>();
+foreach ( var w in IdTech3.Arsenal.All ) inv.Pickup( $"mount://quake3/entities/items/baseq3_{w.Class}.prefab" );
+foreach ( var w in inv.Items.OfType<IdTech3.Q3PlayerWeapon>() ) w.Rounds = 999;
+player.ThirdPerson = false; player.EyeAngles = new Angles( 0, 0, 0 );
+var r = new List<string>();
+foreach ( var cls in new[] { "weapon_lightning", "weapon_railgun" } )
+{
+  var weapon = inv.Items.OfType<IdTech3.Q3PlayerWeapon>().First( w => w.ClassName == cls ); inv.Switch( weapon, false ); await Task.Delay( 1000 );
+  var seen = new HashSet<string>(); var t0 = Time.Now;
+  while ( Time.Now - t0 < 1.5f ) { weapon.PrimaryAttack(); await Task.Delay( 40 );
+    foreach ( var o in scene.GetAllObjects( true ) ) if ( o.Components.GetAll<LineRenderer>().Any() || o.Components.GetAll<ModelRenderer>().Any( m => m.Model is not null && m.Model.ResourcePath.Contains( "beam" ) ) || o.Name.Contains( "beam" ) || o.Name.Contains( "rail" ) || o.Name.Contains( "lightning" ) ) seen.Add( $"{o.Name}[{string.Join( "/", o.Components.GetAll().Select( c => c.GetType().Name ).Take( 4 ) )}]" ); }
+  r.Add( $"{cls}: {string.Join( "; ", seen.Take( 8 ) )}" );
+}
+return r;

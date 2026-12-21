@@ -1,0 +1,8 @@
+var res = new List<string>();
+foreach ( var c in new[]{ "hl1_skill 2", "q3_model none", "q3_mode ctf", "q3_order free", "kill" } )
+{
+  try { ConsoleSystem.Run( c ); res.Add( c + " ok" ); } catch ( Exception e ) { res.Add( c + " FAIL " + e.Message ); }
+}
+var t = TypeLibrary.GetType( typeof( IdTech3.Q3Match ) );
+res.Add( "methods with ConCmd: " + string.Join( ",", t.Methods.Where( m => m.Attributes.Any( a => a.GetType().Name == "ConCmdAttribute" ) ).Select( m => m.Name ) ) );
+return res;

@@ -1,0 +1,1 @@
+return typeof( CameraComponent ).GetProperties().Select( p => p.Name ).Where( n => n.Contains( "Proj" ) || n.Contains( "Aspect" ) || n.Contains( "FieldOf" ) || n.Contains( "Ortho" ) || n.Contains( "Custom" ) ).ToList();
