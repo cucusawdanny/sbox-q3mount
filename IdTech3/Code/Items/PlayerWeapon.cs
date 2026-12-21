@@ -18,7 +18,7 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 	/// <summary>The model lying on the floor; it is hidden while someone holds the weapon.</summary>
 	[Property] public ModelRenderer Pickup { get; set; }
 
-	TimeSince _fired = 10, _raised, _dry = 10;
+	TimeSince _fired = 10, _raised, _dry = 10, _swing = 10;
 	TimeUntil _ready;
 	float _kick, _spin;
 	SoundHandle _hum;
@@ -42,7 +42,13 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 
 	public override void PrimaryAttack()
 	{
-		if ( Weapon is not { } weapon || !CanPrimaryAttack() ) return;
+		if ( Weapon is not { } weapon ) return;
+		if ( weapon.Class == "weapon_gauntlet" )
+		{
+			_swing = 0;
+			if ( !CanPrimaryAttack() || !GauntletReaches() ) return;
+		}
+		else if ( !CanPrimaryAttack() ) return;
 
 		SetNextPrimaryFire( weapon.Interval );
 		_ready = weapon.Interval * PlayerPowerups.FireScale( Holder?.GameObject );
@@ -63,6 +69,16 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 		}
 		Arsenal.Fire( Scene, weapon, shooter, start, forward, PlayerPowerups.DamageScale( shooter ), Game );
 		if ( weapon.AmmoInventory is not null && Rounds <= 0 ) SwitchAway();
+	}
+
+	/// <summary>The gauntlet strikes only something that takes damage within reach (CheckGauntletAttack).</summary>
+	bool GauntletReaches()
+	{
+		var aim = AimRay;
+		var shooter = Holder?.GameObject ?? GameObject.Root;
+		var hit = Scene.Trace.Ray( aim.Position, aim.Position + aim.Forward * U( 32 + 14 ) ).IgnoreGameObjectHierarchy( shooter )
+			.WithoutTags( "trigger", "missile", "playerclip" ).Run();
+		return hit.Hit && hit.GameObject?.Components.GetInAncestorsOrSelf<IDamageable>() is not null;
 	}
 
 	/// <summary>Out of ammunition: take up the best weapon that still has some, as the game does.</summary>
@@ -99,15 +115,8 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 		if ( Pickup.IsValid() ) Pickup.Enabled = !IsHeld;
 	}
 
-	/// <summary>Weapons whose idle sound the game loops while they are held.</summary>
-	string HumSound => ClassName switch
-	{
-		"weapon_lightning" => "sound/weapons/melee/fsthum.wav", // its ready hum; lg_hum is the firing loop
-		"weapon_railgun" => "sound/weapons/railgun/rg_hum.wav",
-		"weapon_gauntlet" => "sound/weapons/melee/fsthum.wav",
-		"weapon_bfg" => "sound/weapons/bfg/bfg_hum.wav",
-		_ => null
-	};
+	/// <summary>The gauntlet's blade whirs while fire is held (its firing sound, fstrun).</summary>
+	string HumSound => ClassName == "weapon_gauntlet" && _swing < 0.15f ? "sound/weapons/melee/fstrun.wav" : null;
 
 	/// <summary>The game draws its gun for a 90 degree view and puts it where the hands model says, measured from the eye.</summary>
 	protected override void PlaceViewModel( CameraComponent camera, in CameraView view )
@@ -163,19 +172,20 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 
 		// the flash is a model that shows for a moment; the barrel turns while the gun fires
 		bool flashing = _fired < 0.05f;
-		_spin = (_spin + Time.Delta * (_fired < 0.25f ? 1400 : 0)) % 360;
+		_spin = (_spin + Time.Delta * (_fired < 0.25f || _swing < 0.15f ? 1400 : 0)) % 360;
 		foreach ( var model in new[] { ViewModel, WorldModel } )
 		{
 			if ( !model.IsValid() ) continue;
 			foreach ( var part in model.Children )
 			{
 				if ( part.Name == "flash" ) part.Enabled = flashing;
-				else if ( part.Name == "barrel" ) part.LocalRotation = Rotation.FromRoll( _spin );
+				else if ( part.Name == "barrel" ) part.LocalRotation = (Parts( out var p ) ? p.BarrelRot : Rotation.Identity) * Rotation.FromRoll( _spin );
 			}
 		}
 
 		var hum = HumSound;
 		var ear = Scene.Camera.IsValid() ? Scene.Camera.WorldPosition : WorldPosition;
+		if ( hum is null && _hum is not null ) { _hum.Stop(); _hum = null; }
 		if ( hum is not null && (_hum is null || !_hum.IsPlaying) ) _hum = Effects.Play( Game, hum, ear );
 		if ( _hum is { IsPlaying: true } ) _hum.Position = ear;
 
@@ -192,7 +202,7 @@ public sealed class Q3PlayerWeapon : BaseCombatWeapon
 }
 
 /// <summary>Where the muzzle flash, spinning barrel and hand sit on a weapon model, read once from its tags.</summary>
-sealed record WeaponParts( Model Flash, Model Barrel, Vector3 FlashAt, Vector3 BarrelAt, Vector3 HandAt, Rotation HandRot )
+sealed record WeaponParts( Model Flash, Model Barrel, Vector3 FlashAt, Vector3 BarrelAt, Vector3 HandAt, Rotation HandRot, Rotation BarrelRot )
 {
 	static readonly Dictionary<(string, string), WeaponParts> Known = new();
 
@@ -215,7 +225,8 @@ sealed record WeaponParts( Model Flash, Model Barrel, Vector3 FlashAt, Vector3 B
 		var hand = data.Fs.Exists( handFile ) ? Formats.Md3.Load( data.Read( handFile ), handFile ).Scaled( data.WorldScale ).FindTag( "tag_weapon" ) : null;
 		return Known[(game, className)] = new WeaponParts( Load( "_flash" ), Load( "_barrel" ),
 			tags.FindTag( "tag_flash" )?.Origin ?? new Vector3( 30, 0, 0 ) * data.WorldScale, tags.FindTag( "tag_barrel" )?.Origin ?? default,
-			hand?.Origin ?? new Vector3( 14, -6, -10 ) * data.WorldScale, hand is { } h ? Rotation.LookAt( h.Axis.Forward, h.Axis.Up ) : Rotation.Identity );
+			hand?.Origin ?? new Vector3( 14, -6, -10 ) * data.WorldScale, hand is { } h ? Rotation.LookAt( h.Axis.Forward, h.Axis.Up ) : Rotation.Identity,
+			tags.FindTag( "tag_barrel" ) is { } b ? Rotation.LookAt( b.Axis.Forward, b.Axis.Up ) : Rotation.Identity );
 	}
 
 	/// <summary>The flash and the barrel as children of a weapon model, for the weapon to switch and turn.</summary>
@@ -224,7 +235,7 @@ sealed record WeaponParts( Model Flash, Model Barrel, Vector3 FlashAt, Vector3 B
 		void Add( string name, Model what, Vector3 at, bool shown )
 		{
 			if ( what is null || what.IsError ) return;
-			var part = new GameObject( model, shown, name ) { LocalPosition = at };
+			var part = new GameObject( model, shown, name ) { LocalPosition = at, LocalRotation = name == "barrel" ? BarrelRot : Rotation.Identity };
 			var renderer = part.AddComponent<ModelRenderer>();
 			renderer.Model = what;
 			if ( overlay )
