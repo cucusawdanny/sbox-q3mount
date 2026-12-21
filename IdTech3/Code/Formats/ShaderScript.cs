@@ -117,6 +117,8 @@ public sealed class ShaderDef
 
 	public bool IsSky;
 	public string SkyFarBox;
+	/// <summary>A sky with no box drawn plain black (blacksky): nothing behind it to show.</summary>
+	public bool IsBlackSky => IsSky && SkyFarBox is null && Stages.TrueForAll( st => st.Maps.TrueForAll( m => m.Contains( "colors/black", System.StringComparison.OrdinalIgnoreCase ) ) );
 	public string SkyNearBox;
 	public float CloudHeight = 128;
 
@@ -401,7 +403,7 @@ public static class ShaderParser
 						case "oneminusvertex": s.AlphaGen = AlphaGen.OneMinusVertex; break;
 						case "entity": s.AlphaGen = AlphaGen.Entity; break;
 						case "oneminusentity": s.AlphaGen = AlphaGen.OneMinusEntity; break;
-						case "portal": s.AlphaGen = AlphaGen.Portal; break;
+						case "portal": s.AlphaGen = AlphaGen.Portal; s.ConstAlpha = Num.F( args.Count > 1 ? args[1] : "256", 256 ); break;
 						case "lightingspecular": s.AlphaGen = AlphaGen.LightingSpecular; break;
 						case "wave": s.AlphaGen = AlphaGen.Wave; s.AlphaWave = ParseWave( args, 1 ); break;
 						case "const":

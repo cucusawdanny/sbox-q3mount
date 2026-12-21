@@ -30,9 +30,24 @@ public sealed class GameData
 		OwnSources = new HashSet<IFileSource>( ownSources );
 	}
 
+	/// <summary>The base game itself, not a mod directory layered on it.</summary>
+	public bool IsBase => string.Equals( Dir, Mount.BaseDirName, StringComparison.OrdinalIgnoreCase );
+
 	internal ILookup<string, string> SkinsByDirectory { get; }
 
 	public string Ident => Mount.Ident;
+
+	/// <summary>World units per game unit: the Quake III world scale, 1 for the other games.</summary>
+	public float WorldScale => Ident == "quake3" ? Q3Scale.S : 1;
+
+	/// <summary>"ident/dir", which components store to find their game data again.</summary>
+	public string Key => $"{Ident}/{Dir}";
+
+	static readonly Dictionary<string, GameData> Loaded = new( StringComparer.OrdinalIgnoreCase );
+
+	public static GameData Find( string key ) => key is not null && Loaded.TryGetValue( key, out var game ) ? game : null;
+
+	internal void Publish() => Loaded[Key] = this;
 
 	/// <summary>mount:// path of a resource registered for this game directory.</summary>
 	public string ResourcePath( string relative, string extension ) => ResourcePath( Dir, relative, extension );
@@ -68,6 +83,15 @@ public sealed class GameData
 	}
 
 	public byte[] Read( string path ) => Fs.Read( path );
+
+	/// <summary>A positional sound event for a file of this game, or null.</summary>
+	public SoundEvent PositionalSound( string path, bool loop = false )
+	{
+		if ( !Fs.Exists( path ) || SoundFile.Load( FileResourcePath( path, ".vsnd", loop ? ".loop" : "" ) ) is not { } file ) return null;
+		var sound = new SoundEvent { Sounds = [file], Volume = 1f, DistanceAttenuation = true, Distance = 1250f };
+		sound.EmbeddedResource = new Sandbox.Resources.EmbeddedResource { ResourceCompiler = "embed" };
+		return sound;
+	}
 
 	/// <summary>
 	/// Resolve an image reference the way the renderer does: try the exact name, then each of the

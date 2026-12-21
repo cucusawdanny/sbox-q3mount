@@ -13,10 +13,29 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 	/// <summary>Builds the map's sky portal room for a Skybox3D instead of the map.</summary>
 	readonly bool _skybox;
 
+	/// <summary>The map's own picture from the game's levelshots, the one its menus show.</summary>
+	protected override Texture GetThumbnail()
+	{
+		var name = System.IO.Path.GetFileNameWithoutExtension( _path );
+		return _game.FindImage( $"levelshots/{name}" ) is string image ? _game.CreateTexture( image ) : null;
+	}
+
 	BspFile _bsp;
 	readonly List<LightmapSlot> _lightmapSlots = [];
 	readonly List<Texture> _lightmapPages = [];
 	int _pageSize;
+
+	/// <summary>
+	/// The saved scene names its brush models and nothing else holds them: without this they are freed,
+	/// and a map loaded again later comes up as error models with no collision.
+	/// </summary>
+	readonly List<Model> _models = [];
+
+	Model Keep( Model model )
+	{
+		_models.Add( model );
+		return model;
+	}
 
 	public MapLoader( GameData game, string path, bool skybox = false )
 	{
@@ -39,8 +58,11 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 	{
 		var data = _game.Read( _path ) ?? throw new FileNotFoundException( _path );
 		_bsp = BspFile.Load( data );
+		// the Quake III world at its scale (other games keep theirs)
+		if ( _game.Ident == "quake3" ) _bsp.Scale( Q3Scale.Lock() );
 		_materials.Clear();
 		_brushModels.Clear();
+		_models.Clear();
 
 		var portal = FindSkyPortal();
 		if ( _skybox )
@@ -72,8 +94,13 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 		BuildClipAndLiquids( 0, world, Vector3.Zero );
 		SetupSkyAndLighting( world );
 		if ( _globalFog is not null ) BuildGlobalFog( world );
+		BuildViewVolumes( world );
 		if ( portal is not null ) BuildSkyPortal( world, portal );
 		SpawnEntities();
+
+		// items, weapons and bots add what they need (bots their navigation)
+		ItemsLoaded( world );
+		BotsLoaded( world );
 
 		var message = worldspawn.Get( "message" );
 		if ( !string.IsNullOrWhiteSpace( message ) )
@@ -84,19 +111,20 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 
 	ShaderDef _globalFog;
 
-	void BuildGlobalFog( GameObject world )
+	Fog BuildGlobalFog( GameObject world )
 	{
 		var fog = world.AddComponent<Fog>();
 		fog.FogEnabled = true;
 		fog.Mode = FogMode.Distance;
 		fog.DistanceMetric = FogDistanceMetric.ViewDepth;
-		fog.DistanceRange = new( 0, _globalFog.FogDepthForOpaque );
+		fog.DistanceRange = new( 0, _globalFog.FogDepthForOpaque * W );
 		fog.MaximumOpacity = 1;
 		fog.FalloffExponent = 1;
 		fog.ColorSource = FogColorSource.Constant;
 		var c = _globalFog.FogColor;
 		fog.Color = new Color32( ToByte( c.x ), ToByte( c.y ), ToByte( c.z ) ).ToColor( true );
 		fog.SunLightingEnabled = false;
+		return fog;
 	}
 
 	struct LightmapSlot
@@ -207,6 +235,9 @@ sealed partial class MapLoader : SceneLoader<IdTech3Mount>
 			skybox.SkyIndirectLighting = false;
 			skybox.SkyMaterial = Material.Load( skyMaterial );
 		}
+
+		// a black sky, or none at all (q3tourney6_ctf): black behind, as the game clears
+		if ( sky is null || sky.IsBlackSky ) world.AddComponent<Q3BlackSky>();
 
 		// ambient from the light grid average
 		if ( _bsp.LightGrid?.Cells is { } cells && cells.Length >= 8 )

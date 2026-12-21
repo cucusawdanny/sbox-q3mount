@@ -1,3 +1,4 @@
+using static IdTech3.Q3Scale;
 namespace IdTech3;
 
 public enum MoverKind { Door, Button, Plat, RotatingDoor }
@@ -7,7 +8,7 @@ public enum MoverKind { Door, Button, Plat, RotatingDoor }
 /// moves between a closed and an open position when touched, used or targeted.
 /// </summary>
 [Title( "idTech3 Mover" ), Category( "idTech3" ), Icon( "door_sliding" )]
-public sealed class Mover : Component, IId3Usable, Component.IPressable
+public sealed class Mover : Component, IId3Usable, Component.IPressable, Component.IDamageable
 {
 	[Property] public MoverKind Kind { get; set; }
 
@@ -32,6 +33,9 @@ public sealed class Mover : Component, IId3Usable, Component.IPressable
 
 	/// <summary>Can be opened by pressing use as well as by touching.</summary>
 	[Property] public bool Usable { get; set; } = true;
+
+	/// <summary>"health": shot open (func_button, func_door). Any hit sets it off, and it can be shot again (Use_BinaryMover from its die).</summary>
+	[Property] public float Health { get; set; }
 
 	/// <summary>Using an open mover closes it (RTCW TOGGLE / STAYOPEN), instead of keeping it open.</summary>
 	[Property] public bool Toggle { get; set; }
@@ -234,6 +238,12 @@ public sealed class Mover : Component, IId3Usable, Component.IPressable
 		LocalPosition = _closedPosition + Move * _fraction;
 	}
 
+	void IDamageable.OnDamage( in DamageInfo damage )
+	{
+		if ( Health <= 0 || damage.Damage <= 0 ) return;
+		Use( damage.Attacker );
+	}
+
 	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e )
 	{
 		if ( !Usable && Kind != MoverKind.Plat ) return null;
@@ -265,6 +275,20 @@ public sealed class MoverTrigger : Component, Component.ITriggerListener
 	{
 		_touching.RemoveWhere( x => !x.IsValid() );
 		foreach ( var c in _touching.ToArray() ) Touch( c );
+		TouchBots();
+	}
+
+	/// <summary>Bots move without physics, so they are matched against the trigger box directly.</summary>
+	void TouchBots()
+	{
+		if ( !Mover.IsValid() || GetComponent<BoxCollider>() is not { } box ) return;
+		var half = box.Scale * 0.5f + U( new Vector3( 16, 16, 0 ) );
+		foreach ( var bot in Registry<IQ3Actor>.All )
+		{
+			var at = WorldTransform.PointToLocal( bot.WorldPosition + Vector3.Up * U( 24 ) ) - box.Center;
+			if ( bot.Alive && MathF.Abs( at.x ) < half.x && MathF.Abs( at.y ) < half.y && MathF.Abs( at.z ) < half.z + U( 32 ) )
+				Mover.Touched( bot.GameObject );
+		}
 	}
 
 	void Touch( Collider other )

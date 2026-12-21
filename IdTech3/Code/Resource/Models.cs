@@ -165,7 +165,7 @@ sealed class ModelLoader( GameData game, string path ) : ResourceLoader<IdTech3M
 {
 	protected override object Load()
 	{
-		var data = ModelReader.Load( game.Read( path ), path );
+		var data = ModelReader.Load( game.Read( path ), path )?.Scaled( game.WorldScale );
 		if ( data is null ) return null;
 		var skins = ModelSkins.Find( game, path );
 		return ModelBuild.Build( Path, data, s => ModelSkins.Material( game, s, skins.Default ), skins.Groups( game ) );
@@ -228,19 +228,62 @@ sealed class PlayerModelLoader( GameData game, string dir, string ext ) : Resour
 	protected override object Load()
 	{
 		var anims = PlayerAnimations.Parse( game.Fs.ReadText( $"{dir}/animation.cfg" ) );
-		int legsFrame = anims.FrameOf( PlayerAnimations.LegsIdle );
-		int torsoFrame = anims.FrameOf( PlayerAnimations.TorsoStand );
+		return Build( game, dir, ext, anims.FrameOf( PlayerAnimations.LegsIdle ), anims.FrameOf( PlayerAnimations.TorsoStand ), Path );
+	}
 
-		var lower = ModelReader.Load( game.Read( $"{dir}/lower{ext}" ), "lower", legsFrame );
-		var upper = ModelReader.Load( game.Read( $"{dir}/upper{ext}" ), "upper", torsoFrame );
-		var head = ModelReader.Load( game.Read( $"{dir}/head{ext}" ), "head", 0 );
+	/// <summary>The assembled player with its legs and torso at the given animation frames.</summary>
+	public static Model Build( GameData game, string dir, string ext, int legsFrame, int torsoFrame, string path, string weapon = null,
+		int legsNext = -1, float legsBlend = 0, int torsoNext = -1, float torsoBlend = 0 )
+	{
+		var lower = ModelReader.Load( game.Read( $"{dir}/lower{ext}" ), "lower", legsFrame, legsNext, legsBlend )?.Scaled( game.WorldScale );
+		var upper = ModelReader.Load( game.Read( $"{dir}/upper{ext}" ), "upper", torsoFrame, torsoNext, torsoBlend )?.Scaled( game.WorldScale );
+		var head = ModelReader.Load( game.Read( $"{dir}/head{ext}" ), "head", 0 )?.Scaled( game.WorldScale );
 		if ( lower is null || upper is null || head is null ) return null;
 
-		var torsoTag = lower.FindTag( "tag_torso" );
-		if ( torsoTag is { } tt ) upper.Transform( tt.Origin, tt.Axis );
-		var headTag = upper.FindTag( "tag_head" );
-		if ( headTag is { } ht ) head.Transform( ht.Origin, ht.Axis );
+		var held = Held( game, weapon, upper );
+		if ( upper.FindTag( "tag_head" ) is { } ht ) head.Transform( ht.Origin, ht.Axis );
+		if ( lower.FindTag( "tag_torso" ) is { } tt )
+		{
+			upper.Transform( tt.Origin, tt.Axis );
+			head.Transform( tt.Origin, tt.Axis );
+			held?.Transform( tt.Origin, tt.Axis );
+		}
+		return Assemble( game, dir, [("lower", lower), ("upper", upper), ("head", head)], held, path );
+	}
 
+	/// <summary>
+	/// One half of the player, as Quake III draws it: the legs alone (with their tag_torso, where the upper half goes),
+	/// or the torso with the head and the held weapon in the torso's own space. Two halves animate and turn apart.
+	/// </summary>
+	public static Model BuildPart( GameData game, string dir, string ext, bool upperHalf, int frame, int next, float blend, string path,
+		string weapon, out ModelTag? torsoTag )
+	{
+		torsoTag = null;
+		if ( !upperHalf )
+		{
+			var lower = ModelReader.Load( game.Read( $"{dir}/lower{ext}" ), "lower", frame, next, blend )?.Scaled( game.WorldScale );
+			if ( lower is null ) return null;
+			torsoTag = lower.FindTag( "tag_torso" );
+			return Assemble( game, dir, [("lower", lower)], null, path );
+		}
+		var upper = ModelReader.Load( game.Read( $"{dir}/upper{ext}" ), "upper", frame, next, blend )?.Scaled( game.WorldScale );
+		var head = ModelReader.Load( game.Read( $"{dir}/head{ext}" ), "head", 0 )?.Scaled( game.WorldScale );
+		if ( upper is null || head is null ) return null;
+		var held = Held( game, weapon, upper );
+		if ( upper.FindTag( "tag_head" ) is { } ht ) head.Transform( ht.Origin, ht.Axis );
+		return Assemble( game, dir, [("upper", upper), ("head", head)], held, path );
+	}
+
+	/// <summary>What it holds, on the torso's weapon tag.</summary>
+	static ModelData Held( GameData game, string weapon, ModelData upper )
+	{
+		var held = weapon is not null && game.Fs.Exists( weapon ) ? ModelReader.Load( game.Read( weapon ), "weapon", 0 )?.Scaled( game.WorldScale ) : null;
+		if ( held is not null && upper.FindTag( "tag_weapon" ) is { } wt ) { held.Transform( wt.Origin, wt.Axis ); return held; }
+		return null;
+	}
+
+	static Model Assemble( GameData game, string dir, (string, ModelData)[] parts, ModelData held, string path )
+	{
 		// skins: lower_X.skin, upper_X.skin, head_X.skin
 		var skinNames = game.SkinsByDirectory[dir]
 			.Select( f => PathUtil.StripExtension( PathUtil.FileName( f ) ) )
@@ -248,7 +291,6 @@ sealed class PlayerModelLoader( GameData game, string dir, string ext ) : Resour
 			.Select( f => f["lower_".Length..] )
 			.ToList();
 
-		var parts = new[] { ("lower", lower), ("upper", upper), ("head", head) };
 		var combined = new ModelData { Name = dir };
 		var partOf = new Dictionary<ModelSurface, string>();
 		foreach ( var (part, data) in parts )
@@ -256,16 +298,19 @@ sealed class PlayerModelLoader( GameData game, string dir, string ext ) : Resour
 			foreach ( var s in data.Surfaces ) { combined.Surfaces.Add( s ); partOf[s] = part; }
 			foreach ( var t in data.Tags ) if ( !combined.Tags.Any( x => x.Name == t.Name ) ) combined.Tags.Add( t );
 		}
+		if ( held is not null )
+			foreach ( var surface in held.Surfaces ) { combined.Surfaces.Add( surface ); partOf[surface] = "weapon"; }
 
 		Dictionary<string, string> Skin( string part, string skin ) => SkinFile.Parse( game.Fs.ReadText( $"{dir}/{part}_{skin}.skin" ) );
 		Func<ModelSurface, Material> ForSkin( string skin )
 		{
 			var maps = parts.ToDictionary( p => p.Item1, p => Skin( p.Item1, skin ) );
-			return s => ModelSkins.Material( game, s, maps[partOf[s]] );
+			return s => ModelSkins.Material( game, s, maps.GetValueOrDefault( partOf[s] ) ?? [] );
 		}
 
+		// every half gets every skin as a group, so one group name picks the same skin on both
 		var groups = skinNames.Where( s => s != "default" ).Select( s => (s, ForSkin( s )) ).ToList();
-		return ModelBuild.Build( Path, combined, ForSkin( "default" ), groups );
+		return ModelBuild.Build( path, combined, ForSkin( "default" ), groups );
 	}
 }
 

@@ -35,6 +35,9 @@ public abstract partial class IdTech3Mount : BaseGameMount
 
 	BaseFileSystem _fileSystem;
 	string _baseDirName;
+
+	/// <summary>The base game directory as found on disk.</summary>
+	public string BaseDirName => _baseDirName;
 	readonly Dictionary<string, GameData> _games = new( StringComparer.OrdinalIgnoreCase );
 	readonly List<IDisposable> _archives = [];
 
@@ -152,6 +155,7 @@ public abstract partial class IdTech3Mount : BaseGameMount
 			var key = (dir.Contains( '/' ) ? dir[(dir.LastIndexOf( '/' ) + 1)..] : dir).ToLowerInvariant();
 			var game = new GameData( this, key, new LayeredFileSystem( key, all ), Profile, own );
 			_games[key] = game;
+			game.Publish();
 			RegisterAll( context, game, own );
 		}
 

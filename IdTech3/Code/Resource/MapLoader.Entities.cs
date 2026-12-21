@@ -5,7 +5,10 @@ namespace IdTech3;
 sealed partial class MapLoader
 {
 	/// <summary>Player origins in Quake 3 style games are 24 units above the feet.</summary>
-	float SpawnHeightOffset => IsQuakeStyle ? -24f : 0f;
+	float SpawnHeightOffset => IsQuakeStyle ? -24f * W : 0f;
+
+	/// <summary>World units per map unit (the Quake III world scale; 1 for other games).</summary>
+	float W => _bsp.WorldSpawn.Scale;
 
 	readonly Dictionary<string, Entity> _targets = new( StringComparer.OrdinalIgnoreCase );
 
@@ -30,6 +33,15 @@ sealed partial class MapLoader
 			}
 		}
 	}
+
+	// The items-and-weapons and bots parts of the mount fill these in when they are there; the loader works without them.
+	/// <summary>An item, weapon, ammo, holdable or flag spot the loader placed and shows: picking it up.</summary>
+	partial void SpawnItem( GameObject spot, Entity e );
+	/// <summary>A shooter_* the loader placed: what it fires.</summary>
+	partial void SpawnShooter( GameObject go, Entity e );
+	/// <summary>The whole map is built.</summary>
+	partial void ItemsLoaded( GameObject world );
+	partial void BotsLoaded( GameObject world );
 
 	Entity FindTargetEntity( string name ) => !string.IsNullOrEmpty( name ) && _targets.TryGetValue( name, out var e ) ? e : null;
 
@@ -105,6 +117,53 @@ sealed partial class MapLoader
 				SpawnSpeaker( e );
 				return;
 
+			case "misc_portal_surface":
+				SpawnPortalView( e );
+				return;
+
+			// logic with no brush (g_target.c, g_trigger.c, g_misc.c): fires its targets now, later or on a clock
+			case "target_relay":
+			case "target_delay":
+			case "func_timer":
+			case "trigger_always":
+			{
+				var go = NewEntityObject( e );
+				go.WorldPosition = Pos( e );
+				var relay = go.AddComponent<Q3Relay>();
+				relay.Target = e.Target;
+				int flags = e.Int( "spawnflags" );
+				relay.Kind = cls.ToLowerInvariant() switch { "target_delay" => Q3Relay.RelayKind.Delay, "func_timer" => Q3Relay.RelayKind.Timer, "trigger_always" => Q3Relay.RelayKind.Always, _ => Q3Relay.RelayKind.Relay };
+				relay.Wait = relay.Kind == Q3Relay.RelayKind.Timer ? e.Float( "wait", 1 ) : e.Float( "delay", e.Float( "wait", 1 ) );
+				relay.Random = e.Float( "random", 0 );
+				relay.StartOn = relay.Kind == Q3Relay.RelayKind.Timer && (flags & 1) != 0;
+				relay.PickOne = relay.Kind == Q3Relay.RelayKind.Relay && (flags & 4) != 0;
+				return;
+			}
+
+			case "target_give":
+			case "target_remove_powerups":
+			case "target_print":
+			{
+				var go = NewEntityObject( e );
+				go.WorldPosition = Pos( e );
+				var target = go.AddComponent<Q3Target>();
+				target.Target = e.Target;
+				target.Message = e.Get( "message" );
+				target.Kind = cls.ToLowerInvariant() switch { "target_give" => Q3Target.TargetKind.Give, "target_remove_powerups" => Q3Target.TargetKind.RemovePowerups, _ => Q3Target.TargetKind.Print };
+				return;
+			}
+
+			case "shooter_rocket":
+			case "shooter_grenade":
+			case "shooter_plasma":
+			{
+				// what it fires is the weapons part's
+				var go = NewEntityObject( e );
+				go.WorldPosition = Pos( e );
+				SpawnShooter( go, e );
+				return;
+			}
+
 			case "misc_model":
 			case "misc_gamemodel":
 			case "script_model":
@@ -112,6 +171,17 @@ sealed partial class MapLoader
 			case "misc_turret":
 				SpawnModelEntity( e, e.Get( "model" ) );
 				return;
+		}
+
+		var item = cls.ToLowerInvariant();
+		if ( item.StartsWith( "item_" ) || item.StartsWith( "weapon_" ) || item.StartsWith( "ammo_" ) || item.StartsWith( "holdable_" ) || item is "team_ctf_redflag" or "team_ctf_blueflag" )
+		{
+			var spot = NewEntityObject( e );
+			spot.WorldPosition = Pos( e );
+			// picking it up is the items part's; the loader only shows it
+			SpawnItem( spot, e );
+			ShowItem( spot, item );
+			// keep going: games whose items have their own model still draw it below
 		}
 
 		int brushModel = e.BrushModel;
@@ -168,6 +238,75 @@ sealed partial class MapLoader
 		return go;
 	}
 
+	/// <summary>A portal with a camera target shows what the camera sees.</summary>
+	void SpawnPortalView( Entity e )
+	{
+		if ( FindTargetEntity( e.Target ) is not { } camera ) return;
+
+		// the portal-shader surface closest to the entity
+		var at = Pos( e );
+		var best = 128f * W;
+		BBox opening = default;
+		Vector3 facing = default;
+		foreach ( var surface in _bsp.Surfaces )
+		{
+			if ( surface.Shader < 0 || surface.Shader >= _bsp.Shaders.Length || surface.NumVerts < 3 ) continue;
+			if ( surface.FirstVert < 0 || surface.FirstVert + surface.NumVerts > _bsp.Vertices.Length ) continue;
+			if ( _game.Shaders.Find( _bsp.Shaders[surface.Shader].Name )?.IsPortal != true ) continue;
+
+			var verts = new ArraySegment<BspVertex>( _bsp.Vertices, surface.FirstVert, surface.NumVerts );
+			var bounds = BBox.FromPositionAndSize( verts[0].Position, 0 );
+			var normal = Vector3.Zero;
+			foreach ( var v in verts )
+			{
+				bounds = bounds.AddPoint( v.Position );
+				normal += v.Normal;
+			}
+			var distance = (bounds.Center - at).Length;
+			if ( distance >= best ) continue;
+			best = distance;
+			opening = bounds;
+			facing = normal.WithZ( 0 ).Normal;
+		}
+		if ( facing.LengthSquared < 0.5f ) return;
+
+		var go = NewEntityObject( e );
+		// just behind the surface: the game draws portal_sfx's cloud layers over the view, which a sheet in front covered
+		go.WorldPosition = opening.Center - facing * 6 * W;
+		go.WorldRotation = Rotation.LookAt( facing );
+		var view = go.AddComponent<PortalView>();
+		view.CameraPosition = Pos( camera );
+		view.CameraAngles = FindTargetEntity( camera.Target ) is { } aim
+			? Rotation.LookAt( (Pos( aim ) - Pos( camera )).Normal ).Angles()
+			: Convert3.Angles( camera.Angles ).Angles();
+		var across = MathF.Max( opening.Size.x, opening.Size.y );
+		view.HalfSize = new Vector2( across * 0.5f, opening.Size.z * 0.5f );
+	}
+
+	Dictionary<string, string> _itemModels;
+
+	/// <summary>Quake 3 item entities carry no model: botfiles/items.c names one per class.</summary>
+	void ShowItem( GameObject spot, string className )
+	{
+		if ( _itemModels is null )
+		{
+			_itemModels = new( StringComparer.OrdinalIgnoreCase );
+			var items = BotFileReader.Load( _game.Fs.ReadText, "botfiles/items.c" );
+			foreach ( var info in items?.Infos ?? [] )
+			{
+				if ( info.Name is not null && info.Fields.TryGetValue( "model", out var path ) )
+					_itemModels[info.Name] = path;
+			}
+			// the bot item list leaves invisibility out
+			_itemModels.TryAdd( "item_invis", "models/powerups/instant/invis.md3" );
+		}
+
+		if ( !_itemModels.TryGetValue( className, out var model ) || ModelResource( model ) is null ) return;
+		// items.c names a few models with the wrong extension (ammo_rockets is "rocketam.dm3"): use the file that is there
+		if ( !_game.Fs.Exists( PathUtil.Normalize( model ) ) ) model = PathUtil.StripExtension( model ) + ".md3";
+		ItemBob.Attach( spot, _game, className, PathUtil.Normalize( model ) );
+	}
+
 	// ------------------------------------------------------------------ sounds
 
 	SoundEvent BuildSoundEvent( string sound, bool loop = false, float volume = 1f, bool spatial = true )
@@ -187,9 +326,9 @@ sealed partial class MapLoader
 		var ev = new SoundEvent
 		{
 			Sounds = [file],
-			Volume = volume,
+			Volume = volume * Q3Settings.Volume,
 			DistanceAttenuation = spatial,
-			Distance = 1250f,
+			Distance = 1250f * W,
 			OcclusionEnabled = false,
 			ReverbEnabled = false,
 		};
@@ -197,42 +336,47 @@ sealed partial class MapLoader
 		return ev;
 	}
 
+	/// <summary>target_speaker: spawnflags LOOPED_ON 1, LOOPED_OFF 2, GLOBAL 4, ACTIVATOR 8.</summary>
 	void SpawnSpeaker( Entity e )
 	{
 		int flags = e.Int( "spawnflags" );
 		bool looped = (flags & 3) != 0;
 		bool global = (flags & 4) != 0;
 		var noise = e.Get( "noise" );
+		// "*name.wav" is a player model's own sound; Sarge is the default model
+		bool activator = noise?.StartsWith( "*" ) == true;
+		if ( activator ) noise = $"sound/player/sarge/{noise[1..]}";
+
 		var ev = BuildSoundEvent( noise, looped, e.Float( "volume", 255 ) > 1 ? e.Float( "volume", 255 ) / 255f : e.Float( "volume", 1 ), !global );
 		if ( ev is null ) return;
 
 		var go = NewEntityObject( e );
 		go.WorldPosition = Pos( e );
 
-		if ( looped )
-		{
-			var point = go.AddComponent<SoundPointComponent>();
-			point.SoundEvent = ev;
-			point.PlayOnStart = (flags & 1) != 0;
-			return;
-		}
-
-		var speaker = go.AddComponent<SoundPointComponent>();
-		speaker.SoundEvent = ev;
-		speaker.Force2d = global;
+		var point = go.AddComponent<SoundPointComponent>();
+		point.SoundEvent = ev;
+		point.Force2d = global;
+		point.PlayOnStart = (flags & 1) != 0;
 
 		// "wait" + "random": periodically repeating ambient sounds
 		float wait = e.Float( "wait" );
-		if ( wait > 0 && string.IsNullOrEmpty( e.TargetName ) )
+		if ( !looped && wait > 0 && string.IsNullOrEmpty( e.TargetName ) )
 		{
-			var point = go.AddComponent<SoundPointComponent>();
-			point.SoundEvent = ev;
+			float random = e.Float( "random" );
 			point.PlayOnStart = true;
 			point.Repeat = true;
-			float random = e.Float( "random" );
 			point.MinRepeatTime = MathF.Max( 0.1f, wait - random );
 			point.MaxRepeatTime = wait + random;
 		}
+
+		if ( string.IsNullOrEmpty( e.TargetName ) ) return;
+
+		var speaker = go.AddComponent<Speaker>();
+		speaker.Looped = looped;
+		speaker.On = point.PlayOnStart;
+		speaker.AtActivator = activator || (flags & 8) != 0;
+		speaker.CharacterSound = activator ? e.Get( "noise" )[1..] : null;
+		speaker.Sound = ev;
 	}
 
 	SoundEvent FirstSound( params string[] candidates )
@@ -285,39 +429,53 @@ sealed partial class MapLoader
 		var position = local ? worldOffset : center;
 		var pivot = local ? Vector3.Zero : center;
 		var model = GetBrushModel( modelIndex, pivot );
-		if ( model.ColliderModel is null ) return;
+		// a mover with no solid brush can still carry a model2 (q3dm19's thruster jets)
+		if ( model.ColliderModel is null && !e.Has( "model2" ) ) return;
 
 		var go = NewEntityObject( e, $"*{modelIndex}" );
 		go.WorldPosition = position;
 		model.AddRenderers( go );
-		var collider = go.AddComponent<ModelCollider>();
-		collider.Model = model.ColliderModel;
+		// deformVertexes autosprite on every surface (q3tourney6_ctf's bullseye): the quad turns to face the viewer
+		if ( bspModel.NumSurfaces > 0 && Enumerable.Range( bspModel.FirstSurface, bspModel.NumSurfaces ).All( si =>
+			_game.Shaders.Find( _bsp.Shaders[_bsp.Surfaces[si].Shader].Name )?.Deforms.Any( d => d.Type == DeformType.AutoSprite ) == true ) )
+			go.AddComponent<Q3AutoSprite>().Facing = _bsp.Surfaces[bspModel.FirstSurface].LightmapNormal.Normal;
+		// model2: an md3 drawn with the brush model and moving with it, at the entity's origin (q3tourney6_ctf's pistons)
+		if ( e.Get( "model2" ) is { Length: > 0 } model2 && ModelResource( model2 ) is { } path2 && Model.Load( path2 ) is { IsError: false } m2 )
+		{
+			var extra = new GameObject( go, true, "model2" ) { WorldPosition = worldOffset }; // unturned: a mover's angle is its direction (G_SetMovedir clears it)
+			extra.AddComponent<ModelRenderer>().Model = m2;
+		}
+		ModelCollider collider = null;
+		if ( model.ColliderModel is not null ) { collider = go.AddComponent<ModelCollider>(); collider.Model = model.ColliderModel; }
 
 		switch ( cls )
 		{
 			case "func_door":
-				collider.Static = false;
+				if ( collider is not null ) collider.Static = false;
 				AddDoor( go, e, MoverKind.Door, size, mins - pivot, maxs - pivot );
+				go.AddComponent<Crusher>().Damage = e.Float( "dmg", 2 );
 				break;
 
 			case "func_door_rotating":
-				collider.Static = false;
+				if ( collider is not null ) collider.Static = false;
 				AddRotatingDoor( go, e, mins - pivot, maxs - pivot );
+				go.AddComponent<Crusher>().Damage = e.Float( "dmg", 2 );
 				break;
 
 			case "func_button":
-				collider.Static = false;
+				if ( collider is not null ) collider.Static = false;
 				AddButton( go, e, size, mins - pivot, maxs - pivot );
 				break;
 
 			case "func_plat":
-				collider.Static = false;
+				if ( collider is not null ) collider.Static = false;
 				AddPlat( go, e, size, mins - pivot, maxs - pivot );
+				go.AddComponent<Crusher>().Damage = e.Float( "dmg", 2 );
 				break;
 
 			case "func_rotating":
 			{
-				collider.Static = false;
+				if ( collider is not null ) collider.Static = false;
 				float speed = e.Float( "speed", 100 );
 				int flags = e.Int( "spawnflags" );
 				var r = go.AddComponent<Rotating>();
@@ -327,10 +485,11 @@ sealed partial class MapLoader
 
 			case "func_bobbing":
 			{
-				collider.Static = false;
+				if ( collider is not null ) collider.Static = false;
 				int flags = e.Int( "spawnflags" );
 				var b = go.AddComponent<Bobbing>();
-				b.Height = e.Float( "height", 32 );
+				var lift = go.AddComponent<Crusher>(); lift.Kill = true;
+				b.Height = e.Distance( "height", 32 );
 				b.Period = e.Float( "speed", 4 );
 				b.Phase = e.Float( "phase" );
 				b.Axis = (flags & 1) != 0 ? Vector3.Forward : (flags & 2) != 0 ? Vector3.Left : Vector3.Up;
@@ -339,23 +498,25 @@ sealed partial class MapLoader
 
 			case "func_pendulum":
 			{
-				collider.Static = false;
+				if ( collider is not null ) collider.Static = false;
+				var blades = go.AddComponent<Crusher>(); blades.Kill = true;
 				var p = go.AddComponent<Pendulum>();
 				p.Amplitude = e.Float( "speed", 30 );
 				p.Phase = e.Float( "phase" );
-				float length = MathF.Max( MathF.Abs( mins.z - pivot.z ), 8 );
-				p.Frequency = 1f / (MathF.PI * 2) * MathF.Sqrt( 800f / (3 * length) );
+				float length = MathF.Max( MathF.Abs( mins.z - pivot.z ), 8 * W );
+				p.Frequency = 1f / (MathF.PI * 2) * MathF.Sqrt( 800f * W / (3 * length) );
 				break;
 			}
 
 			case "func_train":
 			case "func_bobbing_train":
-				collider.Static = false;
+				if ( collider is not null ) collider.Static = false;
 				AddTrain( go, e );
+				go.AddComponent<Crusher>().Damage = e.Float( "dmg", 2 );
 				break;
 
 			default:
-				collider.Static = true;
+				if ( collider is not null ) collider.Static = true;
 				break;
 		}
 	}
@@ -386,7 +547,7 @@ sealed partial class MapLoader
 			var builder = Model.Builder.WithName( $"{WorldModelName}*{modelIndex}_trigger" );
 			foreach ( var h in hulls ) builder.AddCollisionHull( h );
 			var collider = go.AddComponent<ModelCollider>();
-			collider.Model = builder.Create();
+			collider.Model = Keep( builder.Create() );
 			collider.IsTrigger = true;
 		}
 		else
@@ -404,9 +565,10 @@ sealed partial class MapLoader
 				var dest = FindTargetEntity( e.Target );
 				if ( dest is null ) return;
 				var tp = go.AddComponent<Teleporter>();
-				tp.Destination = Pos( dest ) + Vector3.Up * (SpawnHeightOffset + 1);
+				tp.Destination = Pos( dest ) + Vector3.Up * (SpawnHeightOffset + W);
 				tp.DestinationYaw = dest.Angles.y;
 				tp.Sound = FirstSound( "sound/world/telein.wav", "sound/world/teleport.wav" );
+				tp.OutSound = FirstSound( "sound/world/teleout.wav" );
 				break;
 			}
 
@@ -422,7 +584,7 @@ sealed partial class MapLoader
 				else
 				{
 					pad.UseTarget = false;
-					pad.Velocity =  e.MoveDir  * e.Float( "speed", 1000 );
+					pad.Velocity =  e.MoveDir  * e.Distance( "speed", 1000 );
 				}
 				pad.Sound = FirstSound( "sound/world/jumppad.wav", "sound/world/bouncepad.wav" );
 				break;
@@ -431,9 +593,11 @@ sealed partial class MapLoader
 			case "trigger_hurt":
 			{
 				int flags = e.Int( "spawnflags" );
-				var hurt = go.AddComponent<TriggerHurt>();
+				var hurt = go.AddComponent<Q3Hurt>();
 				hurt.Damage = e.Float( "dmg", 5 );
 				hurt.Rate = (flags & 16) != 0 ? 1f : 0.1f;
+				hurt.On = (flags & 1) == 0;
+				hurt.Toggle = (flags & 2) != 0;
 				break;
 			}
 
@@ -451,7 +615,7 @@ sealed partial class MapLoader
 	static Vector3 MoveVector( Entity e, Vector3 size, float lipDefault )
 	{
 		var dir =  e.MoveDir ;
-		float lip = e.Float( "lip", lipDefault );
+		float lip = e.Distance( "lip", lipDefault * e.Scale );
 		var abs = new Vector3( MathF.Abs( dir.x ), MathF.Abs( dir.y ), MathF.Abs( dir.z ) );
 		float distance = abs.x * size.x + abs.y * size.y + abs.z * size.z - lip;
 		return dir * MathF.Max( distance, 0 );
@@ -483,7 +647,7 @@ sealed partial class MapLoader
 	{
 		var door = go.AddComponent<Mover>();
 		door.Kind = kind;
-		door.Speed = e.Float( "speed", 400 );
+		door.Speed = e.Distance( "speed", 400 );
 		door.Wait = e.Float( "wait", 2 );
 		door.Move = MoveVector( e, size, 8 );
 		int flags = e.Int( "spawnflags" );
@@ -500,7 +664,7 @@ sealed partial class MapLoader
 
 			// used, not walked into, unless TOUCH; doors with a targetname wait to be triggered
 			if ( (flags & 8) != 0 && string.IsNullOrEmpty( e.TargetName ) )
-				AddTouchTrigger( go, door, localMins, localMaxs, 120 );
+				AddTouchTrigger( go, door, localMins, localMaxs, 120 * W );
 			return;
 		}
 
@@ -510,7 +674,7 @@ sealed partial class MapLoader
 
 		// doors with a targetname or health only open when triggered/shot (we let shootable doors open on touch)
 		if ( string.IsNullOrEmpty( e.TargetName ) )
-			AddTouchTrigger( go, door, localMins, localMaxs, 120 );
+			AddTouchTrigger( go, door, localMins, localMaxs, 120 * W );
 	}
 
 	/// <summary>
@@ -545,7 +709,7 @@ sealed partial class MapLoader
 		door.StartSound = FirstSound( "sound/movers/doors/dr1_strt.wav" );
 		door.StopSound = FirstSound( "sound/movers/doors/dr1_end.wav" );
 		if ( string.IsNullOrEmpty( e.TargetName ) )
-			AddTouchTrigger( go, door, localMins, localMaxs, 64 );
+			AddTouchTrigger( go, door, localMins, localMaxs, 64 * W );
 	}
 
 	/// <summary>
@@ -566,31 +730,33 @@ sealed partial class MapLoader
 	{
 		var button = go.AddComponent<Mover>();
 		button.Kind = MoverKind.Button;
-		button.Speed = e.Float( "speed", 40 );
+		button.Speed = e.Distance( "speed", 40 );
 		button.Wait = e.Float( "wait", 1 );
 		button.Move = MoveVector( e, size, 4 );
 		button.Target = e.Target;
 		button.StartSound = FirstSound( "sound/movers/switches/butn2.wav", "sound/movers/switches/button1.wav" );
+		// buttons with health are shot (q3tourney6_ctf's trap): any hit uses them, as G_Damage's die/pain does
+		button.Health = e.Float( "health" );
 
 		// buttons without health are touched
 		if ( e.Float( "health" ) <= 0 )
-			AddTouchTrigger( go, button, localMins - new Vector3( 1 ), localMaxs + new Vector3( 1 ), 0 );
+			AddTouchTrigger( go, button, localMins - new Vector3( W ), localMaxs + new Vector3( W ), 0 );
 	}
 
 	void AddPlat( GameObject go, Entity e, Vector3 size, Vector3 localMins, Vector3 localMaxs )
 	{
 		var plat = go.AddComponent<Mover>();
 		plat.Kind = MoverKind.Plat;
-		plat.Speed = e.Float( "speed", 200 );
-		float lip = e.Float( "lip", 8 );
-		float height = e.Has( "height" ) ? e.Float( "height" ) : size.z - lip;
+		plat.Speed = e.Distance( "speed", 200 );
+		float lip = e.Distance( "lip", 8 );
+		float height = e.Has( "height" ) ? e.Distance( "height" ) : size.z - lip;
 		plat.Move = Vector3.Down * height;
 		plat.StartSound = FirstSound( "sound/movers/plats/pt1_strt.wav" );
 		plat.StopSound = FirstSound( "sound/movers/plats/pt1_end.wav" );
 
 		// trigger on top of the plat (SpawnPlatTrigger: inset by 33 units, 8 above)
-		var tmins = new Vector3( localMins.x + 33, localMins.y + 33, localMaxs.z );
-		var tmaxs = new Vector3( localMaxs.x - 33, localMaxs.y - 33, localMaxs.z + 8 );
+		var tmins = new Vector3( localMins.x + 33 * W, localMins.y + 33 * W, localMaxs.z );
+		var tmaxs = new Vector3( localMaxs.x - 33 * W, localMaxs.y - 33 * W, localMaxs.z + 8 * W );
 		if ( tmaxs.x <= tmins.x ) { tmins.x = (localMins.x + localMaxs.x) * 0.5f - 1; tmaxs.x = tmins.x + 2; }
 		if ( tmaxs.y <= tmins.y ) { tmins.y = (localMins.y + localMaxs.y) * 0.5f - 1; tmaxs.y = tmins.y + 2; }
 		AddTouchTrigger( go, plat, tmins, tmaxs, 0 );
@@ -599,7 +765,7 @@ sealed partial class MapLoader
 	void AddTrain( GameObject go, Entity e )
 	{
 		var train = go.AddComponent<Train>();
-		train.Speed = e.Float( "speed", 100 );
+		train.Speed = e.Distance( "speed", 100 );
 		train.StartOn = string.IsNullOrEmpty( e.TargetName );
 		train.MoveSound = FirstSound( e.Get( "noise" ) );
 
@@ -609,7 +775,7 @@ sealed partial class MapLoader
 		{
 			train.Path.Add( Pos( corner ) );
 			train.Waits.Add( corner.Float( "wait" ) );
-			train.Speeds.Add( corner.Float( "speed" ) );
+			train.Speeds.Add( corner.Distance( "speed" ) );
 			corner = FindTargetEntity( corner.Target );
 		}
 	}

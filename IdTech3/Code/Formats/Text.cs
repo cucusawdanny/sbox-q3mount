@@ -202,7 +202,13 @@ public sealed class Entity
 		return new Vector3( Num.F( parts[0] ), Num.F( parts[1] ), Num.F( parts[2] ) );
 	}
 
-	public Vector3 Origin => Vector( "origin" );
+	/// <summary>World units per map unit (the Quake III world scale), applied to the origin and to <see cref="Distance"/>.</summary>
+	public float Scale = 1;
+
+	public Vector3 Origin => Vector( "origin" ) * Scale;
+
+	/// <summary>A key that is a length or a speed, in world units.</summary>
+	public float Distance( string key, float def = 0 ) => Float( key, def ) * Scale;
 
 	/// <summary>pitch/yaw/roll, honoring "angles" then "angle" (yaw; -1 up, -2 down).</summary>
 	public Vector3 Angles

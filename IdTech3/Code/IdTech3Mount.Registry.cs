@@ -69,6 +69,8 @@ public abstract partial class IdTech3Mount
 		}
 
 		game.Mount.RegisterGameAssets( context, game, files );
+		RegisterItems( context, game );
+		RegisterBots( context, game, files );
 
 		// shader scripts defined by this directory become materials, and their animMaps atlases
 		var shaderNames = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
@@ -97,6 +99,10 @@ public abstract partial class IdTech3Mount
 			Add( context, registered, ResourceType.Material, $"{game.Dir}/{shader}", new MaterialLoader( game, shader ) );
 		}
 	}
+
+	// filled in by the items-and-weapons and bots parts of the mount when they are there
+	static partial void RegisterItems( MountContext context, GameData game );
+	static partial void RegisterBots( MountContext context, GameData game, IReadOnlyList<string> files );
 
 	static void RegisterSky( MountContext context, HashSet<string> registered, GameData game, string path )
 	{

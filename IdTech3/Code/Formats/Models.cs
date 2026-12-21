@@ -49,6 +49,17 @@ public sealed class ModelData
 	public int FrameCount = 1;
 	public List<string> FrameNames = new();
 
+	/// <summary>Grow the model's vertices and tags by <paramref name="s"/> (the world scale).</summary>
+	public ModelData Scaled( float s )
+	{
+		if ( s == 1 ) return this;
+		foreach ( var surface in Surfaces )
+			for ( int i = 0; i < surface.Vertices.Count; i++ ) { var v = surface.Vertices[i]; v.Position *= s; surface.Vertices[i] = v; }
+		for ( int i = 0; i < Tags.Count; i++ ) { var t = Tags[i]; t.Origin *= s; Tags[i] = t; }
+		foreach ( var bone in Bones ) bone.Position *= s;
+		return this;
+	}
+
 	public ModelTag? FindTag( string name )
 	{
 		foreach ( var t in Tags ) if ( t.Name.Equals( name, StringComparison.OrdinalIgnoreCase ) ) return t;
@@ -78,13 +89,13 @@ public sealed class ModelData
 
 public static class ModelReader
 {
-	public static ModelData Load( byte[] data, string name, int frame = 0 )
+	public static ModelData Load( byte[] data, string name, int frame = 0, int next = -1, float blend = 0 )
 	{
 		if ( data is null || data.Length < 8 ) return null;
 		var magic = Encoding.ASCII.GetString( data, 0, 4 );
 		return magic switch
 		{
-			"IDP3" => Md3.Load( data, name, frame ),
+			"IDP3" => Md3.Load( data, name, frame, next, blend ),
 			"IDPC" => Mdc.Load( data, name, frame ),
 			"MDSW" => Mds.Load( data, name, frame ),
 			_ => null,
@@ -102,13 +113,16 @@ public static class ModelReader
 /// <summary>Quake 3 MD3 (IDP3 v15) vertex-animated model.</summary>
 public static class Md3
 {
-	public static ModelData Load( byte[] data, string name, int frame = 0 )
+	/// <summary>Frame <paramref name="frame"/>, or <paramref name="blend"/> of the way from it to <paramref name="next"/>.</summary>
+	public static ModelData Load( byte[] data, string name, int frame = 0, int next = -1, float blend = 0 )
 	{
 		var b = new Bin( data );
 		int numFrames = b.I32( 76 ), numTags = b.I32( 80 ), numSurfaces = b.I32( 84 );
 		int ofsFrames = b.I32( 92 ), ofsTags = b.I32( 96 ), ofsSurfaces = b.I32( 100 );
 		if ( numFrames <= 0 ) return null;
 		frame = Math.Clamp( frame, 0, numFrames - 1 );
+		int frame2 = next < 0 || blend <= 0 ? frame : Math.Clamp( next, 0, numFrames - 1 );
+		if ( frame2 == frame ) blend = 0;
 
 		var model = new ModelData { Name = name, FrameCount = numFrames };
 		for ( int i = 0; i < numFrames; i++ ) model.FrameNames.Add( b.Str( ofsFrames + i * 56 + 40, 16 ) );
@@ -116,12 +130,20 @@ public static class Md3
 		for ( int i = 0; i < numTags; i++ )
 		{
 			int o = ofsTags + (frame * numTags + i) * 112;
-			model.Tags.Add( new ModelTag
+			int o2 = ofsTags + (frame2 * numTags + i) * 112;
+			var axis = new Axis { Forward = b.V3( o + 76 ), Left = b.V3( o + 88 ), Up = b.V3( o + 100 ) };
+			var origin = b.V3( o + 64 );
+			if ( blend > 0 )
 			{
-				Name = b.Str( o, 64 ),
-				Origin = b.V3( o + 64 ),
-				Axis = new Axis { Forward = b.V3( o + 76 ), Left = b.V3( o + 88 ), Up = b.V3( o + 100 ) },
-			} );
+				origin = Vector3.Lerp( origin, b.V3( o2 + 64 ), blend );
+				axis = new Axis
+				{
+					Forward = Vector3.Lerp( axis.Forward, b.V3( o2 + 76 ), blend ).Normal,
+					Left = Vector3.Lerp( axis.Left, b.V3( o2 + 88 ), blend ).Normal,
+					Up = Vector3.Lerp( axis.Up, b.V3( o2 + 100 ), blend ).Normal,
+				};
+			}
+			model.Tags.Add( new ModelTag { Name = b.Str( o, 64 ), Origin = origin, Axis = axis } );
 		}
 
 		int so = ofsSurfaces;
@@ -130,6 +152,7 @@ public static class Md3
 			int sFrames = b.I32( so + 72 ), numShaders = b.I32( so + 76 ), numVerts = b.I32( so + 80 ), numTris = b.I32( so + 84 );
 			int ofsTris = b.I32( so + 88 ), ofsShaders = b.I32( so + 92 ), ofsSt = b.I32( so + 96 ), ofsXyz = b.I32( so + 100 ), ofsEnd = b.I32( so + 104 );
 			int f = Math.Clamp( frame, 0, Math.Max( 0, sFrames - 1 ) );
+			int f2 = Math.Clamp( frame2, 0, Math.Max( 0, sFrames - 1 ) );
 
 			var surf = new ModelSurface
 			{
@@ -140,9 +163,15 @@ public static class Md3
 			for ( int v = 0; v < numVerts; v++ )
 			{
 				int xo = so + ofsXyz + (f * numVerts + v) * 8;
+				var position = new Vector3( b.I16( xo ), b.I16( xo + 2 ), b.I16( xo + 4 ) ) * (1f / 64f);
+				if ( blend > 0 && f2 != f )
+				{
+					int xo2 = so + ofsXyz + (f2 * numVerts + v) * 8;
+					position = Vector3.Lerp( position, new Vector3( b.I16( xo2 ), b.I16( xo2 + 2 ), b.I16( xo2 + 4 ) ) * (1f / 64f), blend );
+				}
 				surf.Vertices.Add( new ModelVertex
 				{
-					Position = new Vector3( b.I16( xo ), b.I16( xo + 2 ), b.I16( xo + 4 ) ) * (1f / 64f),
+					Position = position,
 					Normal = ModelReader.DecodeLatLong( b.U16( xo + 6 ) ),
 					TexCoord = b.V2( so + ofsSt + v * 8 ),
 					W0 = 1,
@@ -680,6 +709,8 @@ public sealed class PlayerAnimations
 
 	public const int TorsoStand = 11;
 	public const int LegsIdle = 22;
+	public const int LegsRun = 15;
+	public const int TorsoAttack = 7;
 	public const int TorsoGesture = 6;
 	public const int LegsWalkCrouch = 13;
 
